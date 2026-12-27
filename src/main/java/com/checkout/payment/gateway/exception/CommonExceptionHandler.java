@@ -1,5 +1,7 @@
 package com.checkout.payment.gateway.exception;
 
+import com.checkout.payment.gateway.application.port.BankUnavailableException;
+import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.model.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,5 +19,16 @@ public class CommonExceptionHandler {
   public ResponseEntity<ErrorResponse> handleException(EventProcessingException ex) {
     LOG.error("Exception happened", ex);
     return new ResponseEntity<>(new ErrorResponse("Page not found"), HttpStatus.NOT_FOUND);
+  }
+
+  @ExceptionHandler(InvalidPaymentException.class)
+  public ResponseEntity<ErrorResponse> handleInvalidPayment(InvalidPaymentException ex) {
+    return new ResponseEntity<>(new ErrorResponse(ex.getMessage()), HttpStatus.BAD_REQUEST);
+  }
+
+  @ExceptionHandler(BankUnavailableException.class)
+  public ResponseEntity<ErrorResponse> handleBankUnavailable(BankUnavailableException ex) {
+    LOG.error("Bank unavailable", ex);
+    return new ResponseEntity<>(new ErrorResponse("Bank unavailable"), HttpStatus.BAD_GATEWAY);
   }
 }

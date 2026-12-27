@@ -1,29 +1,29 @@
 package com.checkout.payment.gateway.model;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import java.io.Serializable;
 
 public class PostPaymentRequest implements Serializable {
 
-  @JsonProperty("card_number_last_four")
-  private int cardNumberLastFour;
+  @JsonAlias("card_number")
+  private String cardNumber;
 
-  @JsonProperty("expiry_month")
+  @JsonAlias("expiry_month")
   private int expiryMonth;
 
-  @JsonProperty("expiry_year")
+  @JsonAlias("expiry_year")
   private int expiryYear;
 
   private String currency;
   private int amount;
-  private int cvv;
+  private String cvv;
 
-  public int getCardNumberLastFour() {
-    return cardNumberLastFour;
+  public String getCardNumber() {
+    return cardNumber;
   }
 
-  public void setCardNumberLastFour(int cardNumberLastFour) {
-    this.cardNumberLastFour = cardNumberLastFour;
+  public void setCardNumber(String cardNumber) {
+    this.cardNumber = cardNumber;
   }
 
   public int getExpiryMonth() {
@@ -58,25 +58,19 @@ public class PostPaymentRequest implements Serializable {
     this.amount = amount;
   }
 
-  public int getCvv() {
+  public String getCvv() {
     return cvv;
   }
 
-  public void setCvv(int cvv) {
+  public void setCvv(String cvv) {
     this.cvv = cvv;
   }
 
-  @JsonProperty("expiry_date")
-  public String getExpiryDate() {
-    return String.format("%d/%d", expiryMonth, expiryYear);
-  }
-
+  /** Leaves out the card number and CVV, so logging a request can't leak them. */
   @Override
   public String toString() {
     return "PostPaymentRequest{"
-        + "cardNumberLastFour="
-        + cardNumberLastFour
-        + ", expiryMonth="
+        + "expiryMonth="
         + expiryMonth
         + ", expiryYear="
         + expiryYear
@@ -85,8 +79,6 @@ public class PostPaymentRequest implements Serializable {
         + '\''
         + ", amount="
         + amount
-        + ", cvv="
-        + cvv
         + '}';
   }
 }
