@@ -12,7 +12,9 @@ import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
+import com.checkout.payment.gateway.domain.valueobject.CardNumber;
 import com.checkout.payment.gateway.domain.valueobject.Currency;
+import com.checkout.payment.gateway.domain.valueobject.Cvv;
 import com.checkout.payment.gateway.domain.valueobject.ExpiryDate;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
@@ -99,6 +101,6 @@ class ProcessPaymentServiceTest {
   }
 
   private static CardDetails card(ExpiryDate expiry) {
-    return new CardDetails(AUTHORIZED_NUMBER, expiry, CVV);
+    return new CardDetails(new CardNumber(AUTHORIZED_NUMBER), expiry, new Cvv(CVV));
   }
 }

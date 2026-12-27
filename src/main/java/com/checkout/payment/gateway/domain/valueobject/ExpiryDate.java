@@ -12,8 +12,10 @@ public record ExpiryDate(int month, int year) {
     }
   }
 
-  public boolean isExpiredAt(YearMonth current) {
-    return year < current.getYear()
-        || (year == current.getYear() && month < current.getMonthValue());
+  public void requireNotExpiredAt(YearMonth current) {
+    if (year < current.getYear()
+        || (year == current.getYear() && month < current.getMonthValue())) {
+      throw new InvalidPaymentException("Card has expired");
+    }
   }
 }

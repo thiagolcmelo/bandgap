@@ -48,11 +48,11 @@ public class SimulatorBankClient implements AcquiringBank {
 
     static BankRequest of(CardDetails card, Money money) {
       return new BankRequest(
-          card.number(),
+          card.number().value(),
           "%02d/%d".formatted(card.expiry().month(), card.expiry().year()),
           money.currency().name(),
           money.amount(),
-          card.cvv());
+          card.cvv().value());
     }
 
     @Override

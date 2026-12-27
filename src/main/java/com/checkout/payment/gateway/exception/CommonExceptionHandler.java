@@ -3,10 +3,14 @@ package com.checkout.payment.gateway.exception;
 import com.checkout.payment.gateway.application.port.BankUnavailableException;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.model.ErrorResponse;
+import com.checkout.payment.gateway.model.FieldViolation;
+import com.checkout.payment.gateway.model.RejectedPaymentResponse;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
@@ -22,8 +26,28 @@ public class CommonExceptionHandler {
   }
 
   @ExceptionHandler(InvalidPaymentException.class)
-  public ResponseEntity<ErrorResponse> handleInvalidPayment(InvalidPaymentException ex) {
-    return new ResponseEntity<>(new ErrorResponse(ex.getMessage()), HttpStatus.BAD_REQUEST);
+  public ResponseEntity<RejectedPaymentResponse> handleInvalidPayment(InvalidPaymentException ex) {
+    return rejected(ex.getMessage(), List.of());
+  }
+
+  @ExceptionHandler(PaymentRejectedException.class)
+  public ResponseEntity<RejectedPaymentResponse> handleRejected(PaymentRejectedException ex) {
+    return rejected(ex.getMessage(), ex.violations());
+  }
+
+  /** The parser's own message is neither returned nor logged: it can quote the request. */
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<RejectedPaymentResponse> handleUnreadable(
+      HttpMessageNotReadableException ex) {
+    return rejected("The request body could not be read", List.of());
+  }
+
+  private static ResponseEntity<RejectedPaymentResponse> rejected(
+      String message, List<FieldViolation> violations) {
+    LOG.info(
+        "Payment rejected, fields {}", violations.stream().map(FieldViolation::field).toList());
+    return new ResponseEntity<>(
+        RejectedPaymentResponse.of(message, violations), HttpStatus.BAD_REQUEST);
   }
 
   @ExceptionHandler(BankUnavailableException.class)

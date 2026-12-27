@@ -8,6 +8,11 @@ public record Money(long amount, Currency currency) {
 
   public Money {
     Objects.requireNonNull(currency, "currency");
+    requirePositive(amount);
+  }
+
+  /** The amount rule on its own, for when there is no valid currency to build money with. */
+  public static void requirePositive(long amount) {
     if (amount <= 0) {
       throw new InvalidPaymentException("Amount must be positive");
     }

@@ -43,14 +43,31 @@ The bank simulator decides by the last digit of the card number:
 | 2, 4, 6, 8 | `201`, `Declined` |
 | 0 | `502`, `Bank unavailable` |
 
-Invalid input, including an expired card, gets `400` and the bank is not called.
-
 If every payment returns `502`, something else on your machine (a local Kubernetes cluster, for
 example) may be answering on port 8080. Point the gateway at the simulator over IPv6 instead:
 
 ```bash
 BANK_URL='http://[::1]:8080' ./gradlew bootRun
 ```
+
+## Rejected payments
+
+An invalid request, including an expired card, gets `400`. No payment is created, so there is no
+id, and the bank is not called. Every problem is reported at once:
+
+```json
+{
+  "status": "Rejected",
+  "message": "The payment request is invalid",
+  "errors": [
+    {"field": "cardNumber", "message": "Card number must be 14 to 19 digits"},
+    {"field": "currency", "message": "Unsupported currency"}
+  ]
+}
+```
+
+`amount`, `expiryMonth` and `expiryYear` must be JSON numbers, not text. A body that can't be read
+is also `Rejected`, with an empty `errors` list.
 
 ## The contract
 
@@ -94,7 +111,6 @@ The template's `controller`, `model`, `service` and `repository` packages are th
 
 ## Not done yet
 
-- Invalid input does not yet return the `Rejected` status.
 - A bank failure saves nothing, so an ambiguous timeout could leave a charge unrecorded.
 - There is no idempotency, so retrying a request can charge twice.
 - Payments are held in memory and lost on restart.

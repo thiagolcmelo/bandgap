@@ -4,7 +4,6 @@ import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
-import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.Money;
@@ -28,9 +27,7 @@ public class ProcessPaymentService {
 
   /** Nothing is saved if the bank is unavailable. The bank-failure step changes that. */
   public Payment handle(CardDetails card, Money money) {
-    if (card.expiry().isExpiredAt(YearMonth.now(clock))) {
-      throw new InvalidPaymentException("Card has expired");
-    }
+    card.expiry().requireNotExpiredAt(YearMonth.now(clock));
     PaymentState state =
         switch (bank.authorize(card, money)) {
           case AUTHORIZED -> PaymentState.AUTHORIZED;
