@@ -4,8 +4,12 @@ springdoc = "3.3.1"
 archunit = "1.5.1"
 spotless = "8.12.0"
 google-java-format = "1.28.0"
+java-uuid-generator = "5.2.1"
+wiremock = "3.13.3"
 
 [libraries]
+java-uuid-generator = { module = "com.fasterxml.uuid:java-uuid-generator", version.ref = "java-uuid-generator" }
+wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
 archunit = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 springdoc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 
