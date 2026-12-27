@@ -22,10 +22,15 @@ public class PaymentGatewayService {
   private final ProcessPaymentService processPaymentService;
   private final GetPaymentService getPaymentService;
 
+  private final PaymentRequestValidator validator;
+
   public PaymentGatewayService(
-      ProcessPaymentService processPaymentService, GetPaymentService getPaymentService) {
+      ProcessPaymentService processPaymentService,
+      GetPaymentService getPaymentService,
+      PaymentRequestValidator validator) {
     this.processPaymentService = processPaymentService;
     this.getPaymentService = getPaymentService;
+    this.validator = validator;
   }
 
   public PostPaymentResponse getPaymentById(UUID id) {
@@ -37,6 +42,7 @@ public class PaymentGatewayService {
   }
 
   public PostPaymentResponse processPayment(PostPaymentRequest paymentRequest) {
+    validator.validate(paymentRequest);
     Payment payment =
         processPaymentService.handle(
             PaymentMapper.toCard(paymentRequest), PaymentMapper.toMoney(paymentRequest));

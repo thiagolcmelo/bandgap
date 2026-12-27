@@ -14,7 +14,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,11 +27,13 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.jayway.jsonpath.JsonPath;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -128,14 +132,18 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("invalidRequests")
-  void givenAnInvalidRequest_whenPaying_thenTheBankIsNotCalled(PaymentRequestJson invalid)
-      throws Exception {
-    pay(invalid.camelCase()).andExpect(status().isBadRequest());
+  void givenAnInvalidField_whenPaying_thenItIsRejectedByNameWithoutAskingTheBank(
+      PaymentRequestJson invalid, List<String> expectedFields) throws Exception {
+    pay(invalid.camelCase())
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value("Rejected"))
+        .andExpect(jsonPath("$.id").doesNotExist())
+        .andExpect(jsonPath("$.errors[*].field").value(contains(expectedFields.toArray())));
 
     BANK.verify(0, postRequestedFor(urlEqualTo(BANK_PATH)));
   }
 
-  static Stream<Named<PaymentRequestJson>> invalidRequests() {
+  static Stream<Arguments> invalidRequests() {
     YearMonth lastMonth = YearMonth.now(ZoneOffset.UTC).minusMonths(1);
     return Stream.of(
         changed("no card number", Field.CARD_NUMBER, null),
@@ -144,24 +152,87 @@ class PaymentApiTest {
         changed("card number with letters", Field.CARD_NUMBER, "22224053432488ab"),
         changed("month 0", Field.EXPIRY_MONTH, 0),
         changed("month 13", Field.EXPIRY_MONTH, 13),
-        named(
+        rejected(
             "expired last month",
             PaymentRequestJson.valid()
                 .with(Field.EXPIRY_MONTH, lastMonth.getMonthValue())
-                .with(Field.EXPIRY_YEAR, lastMonth.getYear())),
+                .with(Field.EXPIRY_YEAR, lastMonth.getYear()),
+            "expiryDate"),
+        rejected("no expiry year", without(Field.EXPIRY_YEAR), "expiryDate"),
         changed("unsupported currency", Field.CURRENCY, "XXX"),
         changed("lower-case currency", Field.CURRENCY, "gbp"),
-        named("no currency", PaymentRequestJson.valid().without(Field.CURRENCY)),
+        rejected("no currency", without(Field.CURRENCY), "currency"),
         changed("amount of zero", Field.AMOUNT, 0),
         changed("negative amount", Field.AMOUNT, -1),
-        changed("amount with decimals", Field.AMOUNT, 10.5),
+        rejected("no amount", without(Field.AMOUNT), "amount"),
         changed("CVV of 2 digits", Field.CVV_CODE, "12"),
         changed("CVV of 5 digits", Field.CVV_CODE, "12345"),
-        named("no CVV", PaymentRequestJson.valid().without(Field.CVV_CODE)));
+        rejected("no CVV", without(Field.CVV_CODE), "cvv"),
+        rejected(
+            "several problems at once",
+            PaymentRequestJson.valid()
+                .with(Field.CARD_NUMBER, "1")
+                .with(Field.CURRENCY, "XXX")
+                .with(Field.CVV_CODE, "1"),
+            "cardNumber",
+            "currency",
+            "cvv"));
   }
 
-  private static Named<PaymentRequestJson> changed(String name, Field field, Object value) {
-    return named(name, PaymentRequestJson.valid().with(field, value));
+  @ParameterizedTest
+  @MethodSource("unreadableBodies")
+  void givenABodyThatCannotBeRead_whenPaying_thenItIsRejectedWithoutQuotingIt(String body)
+      throws Exception {
+    pay(body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value("Rejected"))
+        .andExpect(jsonPath("$.message").value("The request body could not be read"))
+        .andExpect(jsonPath("$.errors").isEmpty());
+
+    BANK.verify(0, postRequestedFor(urlEqualTo(BANK_PATH)));
+  }
+
+  static Stream<Named<String>> unreadableBodies() {
+    return Stream.of(
+        named("broken JSON", "{\"cardNumber\":"),
+        named("no object", "null"),
+        unreadable("amount as text", Field.AMOUNT, "100"),
+        unreadable("empty amount", Field.AMOUNT, ""),
+        unreadable("amount with decimals", Field.AMOUNT, 10.5),
+        unreadable("amount too large", Field.AMOUNT, 3_000_000_000L),
+        unreadable("month as text", Field.EXPIRY_MONTH, "4"),
+        unreadable("year as text", Field.EXPIRY_YEAR, "2030"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("numbersSentForText")
+  void givenATextFieldSentAsANumber_whenPaying_thenItIsAccepted(Field field, Object value)
+      throws Exception {
+    bankAnswers(true);
+
+    pay(PaymentRequestJson.valid().with(field, value).camelCase()).andExpect(status().isCreated());
+  }
+
+  static Stream<Arguments> numbersSentForText() {
+    return Stream.of(
+        arguments(Field.CARD_NUMBER, Long.parseLong(AUTHORIZED_NUMBER)),
+        arguments(Field.CVV_CODE, Integer.parseInt(CVV)));
+  }
+
+  private static Arguments changed(String name, Field field, Object value) {
+    return rejected(name, PaymentRequestJson.valid().with(field, value), field.camelCaseName());
+  }
+
+  private static Arguments rejected(String name, PaymentRequestJson request, String... fields) {
+    return arguments(named(name, request), List.of(fields));
+  }
+
+  private static PaymentRequestJson without(Field field) {
+    return PaymentRequestJson.valid().without(field);
+  }
+
+  private static Named<String> unreadable(String name, Field field, Object value) {
+    return named(name, PaymentRequestJson.valid().with(field, value).camelCase());
   }
 
   private void bankAnswers(boolean authorized) {

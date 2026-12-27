@@ -26,6 +26,10 @@ final class PaymentRequestJson {
       this.camelCase = camelCase;
       this.snakeCase = snakeCase;
     }
+
+    String camelCaseName() {
+      return camelCase;
+    }
   }
 
   static final String CURRENCY = "GBP";
