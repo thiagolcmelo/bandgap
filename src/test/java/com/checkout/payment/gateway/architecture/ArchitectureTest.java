@@ -50,6 +50,8 @@ class ArchitectureTest {
           .resideInAnyPackage(
               "com.checkout.payment.gateway.controller..",
               "com.checkout.payment.gateway.model..",
+              "com.checkout.payment.gateway.service..",
+              "com.checkout.payment.gateway.repository..",
               "org.springframework.web.bind..")
           .allowEmptyShould(true);
 }

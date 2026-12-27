@@ -1,0 +1,61 @@
+package com.checkout.payment.gateway.model;
+
+import com.checkout.payment.gateway.domain.aggregate.Payment;
+import com.checkout.payment.gateway.domain.aggregate.PaymentState;
+import com.checkout.payment.gateway.domain.valueobject.CardDetails;
+import com.checkout.payment.gateway.domain.valueobject.CardSummary;
+import com.checkout.payment.gateway.domain.valueobject.Currency;
+import com.checkout.payment.gateway.domain.valueobject.ExpiryDate;
+import com.checkout.payment.gateway.domain.valueobject.Money;
+import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+import com.checkout.payment.gateway.enums.PaymentStatus;
+
+/** Translates between the API's objects and the domain's. */
+public final class PaymentMapper {
+
+  private PaymentMapper() {}
+
+  public static CardDetails toCard(PostPaymentRequest request) {
+    return new CardDetails(
+        request.getCardNumber(),
+        new ExpiryDate(request.getExpiryMonth(), request.getExpiryYear()),
+        request.getCvv());
+  }
+
+  public static Money toMoney(PostPaymentRequest request) {
+    return new Money(request.getAmount(), Currency.fromCode(request.getCurrency()));
+  }
+
+  public static PostPaymentResponse toResponse(Payment payment) {
+    PostPaymentResponse response = new PostPaymentResponse();
+    response.setId(payment.id().value());
+    response.setStatus(
+        switch (payment.state()) {
+          case AUTHORIZED -> PaymentStatus.AUTHORIZED;
+          case DECLINED -> PaymentStatus.DECLINED;
+        });
+    // The contract has a number here, so "0012" goes out as 12 and readers pad it back.
+    response.setCardNumberLastFour(Integer.parseInt(payment.card().lastFour()));
+    response.setExpiryMonth(payment.card().expiry().month());
+    response.setExpiryYear(payment.card().expiry().year());
+    response.setCurrency(payment.money().currency().name());
+    response.setAmount(Math.toIntExact(payment.money().amount()));
+    return response;
+  }
+
+  public static Payment toDomain(PostPaymentResponse response) {
+    PaymentState state =
+        switch (response.getStatus()) {
+          case AUTHORIZED -> PaymentState.AUTHORIZED;
+          case DECLINED -> PaymentState.DECLINED;
+          case REJECTED -> throw new IllegalArgumentException("Rejected payments are not stored");
+        };
+    return new Payment(
+        new PaymentId(response.getId()),
+        state,
+        new CardSummary(
+            "%04d".formatted(response.getCardNumberLastFour()),
+            new ExpiryDate(response.getExpiryMonth(), response.getExpiryYear())),
+        new Money(response.getAmount(), Currency.fromCode(response.getCurrency())));
+  }
+}

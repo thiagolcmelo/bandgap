@@ -1,31 +1,46 @@
 package com.checkout.payment.gateway.service;
 
+import com.checkout.payment.gateway.application.service.GetPaymentService;
+import com.checkout.payment.gateway.application.service.ProcessPaymentService;
+import com.checkout.payment.gateway.domain.aggregate.Payment;
+import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.checkout.payment.gateway.exception.EventProcessingException;
+import com.checkout.payment.gateway.model.PaymentMapper;
 import com.checkout.payment.gateway.model.PostPaymentRequest;
 import com.checkout.payment.gateway.model.PostPaymentResponse;
-import com.checkout.payment.gateway.repository.PaymentsRepository;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+/** The HTTP-facing layer over the application services: it translates to and from the domain. */
 @Service
 public class PaymentGatewayService {
 
   private static final Logger LOG = LoggerFactory.getLogger(PaymentGatewayService.class);
 
-  private final PaymentsRepository paymentsRepository;
+  private final ProcessPaymentService processPaymentService;
+  private final GetPaymentService getPaymentService;
 
-  public PaymentGatewayService(PaymentsRepository paymentsRepository) {
-    this.paymentsRepository = paymentsRepository;
+  public PaymentGatewayService(
+      ProcessPaymentService processPaymentService, GetPaymentService getPaymentService) {
+    this.processPaymentService = processPaymentService;
+    this.getPaymentService = getPaymentService;
   }
 
   public PostPaymentResponse getPaymentById(UUID id) {
     LOG.debug("Requesting access to to payment with ID {}", id);
-    return paymentsRepository.get(id).orElseThrow(() -> new EventProcessingException("Invalid ID"));
+    return getPaymentService
+        .handle(new PaymentId(id))
+        .map(PaymentMapper::toResponse)
+        .orElseThrow(() -> new EventProcessingException("Invalid ID"));
   }
 
-  public UUID processPayment(PostPaymentRequest paymentRequest) {
-    return UUID.randomUUID();
+  public PostPaymentResponse processPayment(PostPaymentRequest paymentRequest) {
+    Payment payment =
+        processPaymentService.handle(
+            PaymentMapper.toCard(paymentRequest), PaymentMapper.toMoney(paymentRequest));
+    LOG.info("Payment {} is {}", payment.id().value(), payment.state());
+    return PaymentMapper.toResponse(payment);
   }
 }
