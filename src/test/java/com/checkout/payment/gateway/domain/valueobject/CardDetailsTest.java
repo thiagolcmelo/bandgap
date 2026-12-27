@@ -11,9 +11,9 @@ class CardDetailsTest {
 
   private final CardDetails card =
       new CardDetails(
-          LEADING_ZEROS_NUMBER,
+          new CardNumber(LEADING_ZEROS_NUMBER),
           new ExpiryDate(VALID_EXPIRY.getMonthValue(), VALID_EXPIRY.getYear()),
-          CVV);
+          new Cvv(CVV));
 
   @Test
   void givenACard_whenPrinted_thenNeitherNumberNorCvvAppears() {

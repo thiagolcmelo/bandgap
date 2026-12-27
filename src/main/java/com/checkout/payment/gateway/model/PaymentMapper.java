@@ -3,8 +3,10 @@ package com.checkout.payment.gateway.model;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
+import com.checkout.payment.gateway.domain.valueobject.CardNumber;
 import com.checkout.payment.gateway.domain.valueobject.CardSummary;
 import com.checkout.payment.gateway.domain.valueobject.Currency;
+import com.checkout.payment.gateway.domain.valueobject.Cvv;
 import com.checkout.payment.gateway.domain.valueobject.ExpiryDate;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
@@ -17,9 +19,9 @@ public final class PaymentMapper {
 
   public static CardDetails toCard(PostPaymentRequest request) {
     return new CardDetails(
-        request.getCardNumber(),
+        new CardNumber(request.getCardNumber()),
         new ExpiryDate(request.getExpiryMonth(), request.getExpiryYear()),
-        request.getCvv());
+        new Cvv(request.getCvv()));
   }
 
   public static Money toMoney(PostPaymentRequest request) {
