@@ -23,6 +23,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.checkout.payment.gateway.controller.PaymentRequestJson.Field;
+import com.checkout.payment.gateway.domain.aggregate.Payment;
+import com.checkout.payment.gateway.domain.aggregate.PaymentState;
+import com.checkout.payment.gateway.domain.repository.PaymentRepository;
+import com.checkout.payment.gateway.fixtures.TestPayments;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.jayway.jsonpath.JsonPath;
 import java.time.YearMonth;
@@ -34,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -63,6 +68,7 @@ class PaymentApiTest {
   }
 
   @Autowired private MockMvc mvc;
+  @Autowired private PaymentRepository payments;
 
   @Test
   void givenTheBankAuthorizes_whenPaying_thenThePaymentIsCreatedAndCanBeRetrieved()
@@ -128,6 +134,19 @@ class PaymentApiTest {
     pay(PaymentRequestJson.valid().with(Field.CARD_NUMBER, UNANSWERED_NUMBER).camelCase())
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.message").value("Bank unavailable"));
+  }
+
+  @ParameterizedTest
+  @EnumSource(names = {"PENDING", "FAILED", "UNKNOWN"})
+  void givenAPaymentInAnInternalState_whenRetrieved_thenItIsNotFound(PaymentState state)
+      throws Exception {
+    Payment payment = TestPayments.inState(state);
+    payments.save(payment);
+
+    mvc.perform(get(PAYMENT_PATH + "/" + payment.id().value()))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.message").value("Page not found"))
+        .andExpect(jsonPath("$.status").doesNotExist());
   }
 
   @ParameterizedTest

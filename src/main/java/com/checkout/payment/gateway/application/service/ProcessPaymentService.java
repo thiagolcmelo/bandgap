@@ -1,9 +1,12 @@
 package com.checkout.payment.gateway.application.service;
 
 import com.checkout.payment.gateway.application.port.AcquiringBank;
+import com.checkout.payment.gateway.application.port.BankDecision;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
+import com.checkout.payment.gateway.domain.aggregate.TransitionActor;
+import com.checkout.payment.gateway.domain.aggregate.TransitionReason;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.Money;
@@ -28,13 +31,25 @@ public class ProcessPaymentService {
   /** Nothing is saved if the bank is unavailable. The bank-failure step changes that. */
   public Payment handle(CardDetails card, Money money) {
     card.expiry().requireNotExpiredAt(YearMonth.now(clock));
-    PaymentState state =
-        switch (bank.authorize(card, money)) {
-          case AUTHORIZED -> PaymentState.AUTHORIZED;
-          case DECLINED -> PaymentState.DECLINED;
-        };
-    Payment payment = new Payment(ids.next(), state, card.summary(), money);
+    Payment payment = Payment.pending(ids.next(), card.summary(), money);
+    BankDecision decision = bank.authorize(card, money);
+    payment.transitionTo(
+        stateAfter(decision), reasonFor(decision), TransitionActor.PAYMENT_PROCESSING);
     payments.save(payment);
     return payment;
+  }
+
+  private static PaymentState stateAfter(BankDecision decision) {
+    return switch (decision) {
+      case AUTHORIZED -> PaymentState.AUTHORIZED;
+      case DECLINED -> PaymentState.DECLINED;
+    };
+  }
+
+  private static TransitionReason reasonFor(BankDecision decision) {
+    return switch (decision) {
+      case AUTHORIZED -> TransitionReason.BANK_AUTHORIZED;
+      case DECLINED -> TransitionReason.BANK_DECLINED;
+    };
   }
 }

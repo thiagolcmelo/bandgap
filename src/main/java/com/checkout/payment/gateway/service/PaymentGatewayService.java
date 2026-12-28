@@ -37,7 +37,7 @@ public class PaymentGatewayService {
     LOG.debug("Requesting access to to payment with ID {}", id);
     return getPaymentService
         .handle(new PaymentId(id))
-        .map(PaymentMapper::toResponse)
+        .flatMap(PaymentMapper::toResponse)
         .orElseThrow(() -> new EventProcessingException("Invalid ID"));
   }
 
@@ -47,6 +47,6 @@ public class PaymentGatewayService {
         processPaymentService.handle(
             PaymentMapper.toCard(paymentRequest), PaymentMapper.toMoney(paymentRequest));
     LOG.info("Payment {} is {}", payment.id().value(), payment.state());
-    return PaymentMapper.toResponse(payment);
+    return PaymentMapper.toResponse(payment).orElseThrow();
   }
 }

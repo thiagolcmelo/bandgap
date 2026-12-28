@@ -25,6 +25,6 @@ public class PaymentsRepository {
   }
 
   public Optional<PostPaymentResponse> get(UUID id) {
-    return payments.findById(new PaymentId(id)).map(PaymentMapper::toResponse);
+    return payments.findById(new PaymentId(id)).flatMap(PaymentMapper::toResponse);
   }
 }
