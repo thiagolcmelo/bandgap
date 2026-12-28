@@ -28,6 +28,7 @@ import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+import com.checkout.payment.gateway.exception.EventProcessingException;
 import com.checkout.payment.gateway.fixtures.TestPayments;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
@@ -39,6 +40,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -46,6 +48,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -56,6 +60,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class PaymentApiTest {
 
   // Written out here, not shared with the code, so an accidental contract change fails the tests.
@@ -161,6 +166,18 @@ class PaymentApiTest {
         .map(Payment::state)
         .contains(PaymentState.UNKNOWN);
     mvc.perform(get(PAYMENT_PATH + "/" + id)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void givenAnUnknownId_whenRetrieved_thenItIsLoggedWithoutAStackTrace(CapturedOutput output)
+      throws Exception {
+    UUID id = UUID.randomUUID();
+
+    mvc.perform(get(PAYMENT_PATH + "/" + id)).andExpect(status().isNotFound());
+
+    assertThat(output)
+        .contains("Payment not found: Invalid ID " + id)
+        .doesNotContain("ERROR", EventProcessingException.class.getSimpleName());
   }
 
   @ParameterizedTest

@@ -40,7 +40,7 @@ public class PaymentGatewayService {
     return getPaymentService
         .handle(new PaymentId(id))
         .flatMap(PaymentMapper::toResponse)
-        .orElseThrow(() -> new EventProcessingException("Invalid ID"));
+        .orElseThrow(() -> new EventProcessingException("Invalid ID " + id));
   }
 
   public PostPaymentResponse processPayment(PostPaymentRequest paymentRequest) {
