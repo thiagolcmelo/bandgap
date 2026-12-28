@@ -5,8 +5,6 @@ import com.checkout.payment.gateway.domain.valueobject.Money;
 
 public interface AcquiringBank {
 
-  /**
-   * @throws BankUnavailableException if the bank gave no usable answer
-   */
-  BankDecision authorize(CardDetails card, Money money);
+  /** A failed call is an outcome too, never an exception. When in doubt, it is UNKNOWN. */
+  BankOutcome authorize(CardDetails card, Money money);
 }

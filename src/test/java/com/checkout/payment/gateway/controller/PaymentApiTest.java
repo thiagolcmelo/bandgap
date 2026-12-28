@@ -14,6 +14,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -23,20 +24,32 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.checkout.payment.gateway.controller.PaymentRequestJson.Field;
+import com.checkout.payment.gateway.domain.aggregate.Payment;
+import com.checkout.payment.gateway.domain.aggregate.PaymentState;
+import com.checkout.payment.gateway.domain.repository.PaymentRepository;
+import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+import com.checkout.payment.gateway.exception.EventProcessingException;
+import com.checkout.payment.gateway.fixtures.TestPayments;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.jayway.jsonpath.JsonPath;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -47,6 +60,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class PaymentApiTest {
 
   // Written out here, not shared with the code, so an accidental contract change fails the tests.
@@ -63,6 +77,7 @@ class PaymentApiTest {
   }
 
   @Autowired private MockMvc mvc;
+  @Autowired private PaymentRepository payments;
 
   @Test
   void givenTheBankAuthorizes_whenPaying_thenThePaymentIsCreatedAndCanBeRetrieved()
@@ -128,6 +143,54 @@ class PaymentApiTest {
     pay(PaymentRequestJson.valid().with(Field.CARD_NUMBER, UNANSWERED_NUMBER).camelCase())
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.message").value("Bank unavailable"));
+  }
+
+  @Test
+  void givenTheConnectionBreaks_whenPaying_thenTheMerchantIsWarnedAndThePaymentIsKept()
+      throws Exception {
+    BANK.stubFor(post(BANK_PATH).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+    String body =
+        pay(PaymentRequestJson.valid().camelCase())
+            .andExpect(status().isGatewayTimeout())
+            .andExpect(
+                jsonPath("$.message")
+                    .value("The payment outcome is unknown and the card may have been charged"))
+            .andExpect(jsonPath("$.status").doesNotExist())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    UUID id = UUID.fromString(JsonPath.read(body, "$.id"));
+    assertThat(payments.findById(new PaymentId(id)))
+        .map(Payment::state)
+        .contains(PaymentState.UNKNOWN);
+    mvc.perform(get(PAYMENT_PATH + "/" + id)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void givenAnUnknownId_whenRetrieved_thenItIsLoggedWithoutAStackTrace(CapturedOutput output)
+      throws Exception {
+    UUID id = UUID.randomUUID();
+
+    mvc.perform(get(PAYMENT_PATH + "/" + id)).andExpect(status().isNotFound());
+
+    assertThat(output)
+        .contains("Payment not found: Invalid ID " + id)
+        .doesNotContain("ERROR", EventProcessingException.class.getSimpleName());
+  }
+
+  @ParameterizedTest
+  @EnumSource(names = {"PENDING", "FAILED", "UNKNOWN"})
+  void givenAPaymentInAnInternalState_whenRetrieved_thenItIsNotFound(PaymentState state)
+      throws Exception {
+    Payment payment = TestPayments.inState(state);
+    payments.save(payment);
+
+    mvc.perform(get(PAYMENT_PATH + "/" + payment.id().value()))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.message").value("Page not found"))
+        .andExpect(jsonPath("$.status").doesNotExist());
   }
 
   @ParameterizedTest

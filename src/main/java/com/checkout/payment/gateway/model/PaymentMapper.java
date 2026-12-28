@@ -11,6 +11,8 @@ import com.checkout.payment.gateway.domain.valueobject.ExpiryDate;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.checkout.payment.gateway.enums.PaymentStatus;
+import java.util.List;
+import java.util.Optional;
 
 /** Translates between the API's objects and the domain's. */
 public final class PaymentMapper {
@@ -28,14 +30,26 @@ public final class PaymentMapper {
     return new Money(request.getAmount(), Currency.fromCode(request.getCurrency()));
   }
 
-  public static PostPaymentResponse toResponse(Payment payment) {
+  /**
+   * Empty if the payment was neither authorized nor declined, because internal states are never
+   * exposed.
+   */
+  public static Optional<PostPaymentResponse> toResponse(Payment payment) {
+    return merchantStatus(payment.state()).map(status -> toResponse(payment, status));
+  }
+
+  private static Optional<PaymentStatus> merchantStatus(PaymentState state) {
+    return switch (state) {
+      case AUTHORIZED -> Optional.of(PaymentStatus.AUTHORIZED);
+      case DECLINED -> Optional.of(PaymentStatus.DECLINED);
+      case PENDING, FAILED, UNKNOWN -> Optional.empty();
+    };
+  }
+
+  private static PostPaymentResponse toResponse(Payment payment, PaymentStatus status) {
     PostPaymentResponse response = new PostPaymentResponse();
     response.setId(payment.id().value());
-    response.setStatus(
-        switch (payment.state()) {
-          case AUTHORIZED -> PaymentStatus.AUTHORIZED;
-          case DECLINED -> PaymentStatus.DECLINED;
-        });
+    response.setStatus(status);
     // The contract has a number here, so "0012" goes out as 12 and readers pad it back.
     response.setCardNumberLastFour(Integer.parseInt(payment.card().lastFour()));
     response.setExpiryMonth(payment.card().expiry().month());
@@ -52,12 +66,13 @@ public final class PaymentMapper {
           case DECLINED -> PaymentState.DECLINED;
           case REJECTED -> throw new IllegalArgumentException("Rejected payments are not stored");
         };
-    return new Payment(
+    return Payment.restore(
         new PaymentId(response.getId()),
         state,
         new CardSummary(
             "%04d".formatted(response.getCardNumberLastFour()),
             new ExpiryDate(response.getExpiryMonth(), response.getExpiryYear())),
-        new Money(response.getAmount(), Currency.fromCode(response.getCurrency())));
+        new Money(response.getAmount(), Currency.fromCode(response.getCurrency())),
+        List.of());
   }
 }
