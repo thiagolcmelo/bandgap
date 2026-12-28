@@ -14,6 +14,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -26,12 +27,15 @@ import com.checkout.payment.gateway.controller.PaymentRequestJson.Field;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
+import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.checkout.payment.gateway.fixtures.TestPayments;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.jayway.jsonpath.JsonPath;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -134,6 +138,29 @@ class PaymentApiTest {
     pay(PaymentRequestJson.valid().with(Field.CARD_NUMBER, UNANSWERED_NUMBER).camelCase())
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.message").value("Bank unavailable"));
+  }
+
+  @Test
+  void givenTheConnectionBreaks_whenPaying_thenTheMerchantIsWarnedAndThePaymentIsKept()
+      throws Exception {
+    BANK.stubFor(post(BANK_PATH).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+    String body =
+        pay(PaymentRequestJson.valid().camelCase())
+            .andExpect(status().isGatewayTimeout())
+            .andExpect(
+                jsonPath("$.message")
+                    .value("The payment outcome is unknown and the card may have been charged"))
+            .andExpect(jsonPath("$.status").doesNotExist())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    UUID id = UUID.fromString(JsonPath.read(body, "$.id"));
+    assertThat(payments.findById(new PaymentId(id)))
+        .map(Payment::state)
+        .contains(PaymentState.UNKNOWN);
+    mvc.perform(get(PAYMENT_PATH + "/" + id)).andExpect(status().isNotFound());
   }
 
   @ParameterizedTest

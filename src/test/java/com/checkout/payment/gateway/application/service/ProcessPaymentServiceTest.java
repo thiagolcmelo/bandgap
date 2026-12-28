@@ -6,10 +6,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.checkout.payment.gateway.application.port.AcquiringBank;
-import com.checkout.payment.gateway.application.port.BankDecision;
-import com.checkout.payment.gateway.application.port.BankUnavailableException;
+import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
+import com.checkout.payment.gateway.domain.aggregate.StateTransition;
+import com.checkout.payment.gateway.domain.aggregate.TransitionActor;
+import com.checkout.payment.gateway.domain.aggregate.TransitionReason;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.CardNumber;
@@ -22,6 +24,8 @@ import com.checkout.payment.gateway.infrastructure.InMemoryPaymentRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,13 +41,42 @@ class ProcessPaymentServiceTest {
   private final InMemoryPaymentRepository payments = new InMemoryPaymentRepository();
 
   @ParameterizedTest
-  @CsvSource({"AUTHORIZED, AUTHORIZED", "DECLINED, DECLINED"})
-  void givenABankDecision_whenProcessed_thenThePaymentIsSavedWithThatState(
-      BankDecision decision, PaymentState expected) {
-    Payment payment = serviceAt(MID_JUNE, (c, m) -> decision).handle(card(VALID_EXPIRY), MONEY);
+  @CsvSource({
+    "AUTHORIZED, AUTHORIZED, BANK_AUTHORIZED",
+    "DECLINED, DECLINED, BANK_DECLINED",
+    "NOT_PROCESSED, FAILED, BANK_DID_NOT_PROCESS",
+    "UNKNOWN, UNKNOWN, BANK_OUTCOME_UNKNOWN",
+  })
+  void givenABankOutcome_whenProcessed_thenThePaymentIsSavedWithItsStateAndHistory(
+      BankOutcome outcome, PaymentState expected, TransitionReason reason) {
+    serviceAt(MID_JUNE, (c, m) -> outcome).handle(card(VALID_EXPIRY), MONEY);
 
-    assertThat(payment.state()).isEqualTo(expected);
-    assertThat(payments.findById(ID)).contains(payment);
+    assertThat(payments.findById(ID))
+        .hasValueSatisfying(
+            saved -> {
+              assertThat(saved.state()).isEqualTo(expected);
+              assertThat(saved.transitions())
+                  .containsExactly(
+                      new StateTransition(
+                          PaymentState.PENDING,
+                          expected,
+                          reason,
+                          TransitionActor.PAYMENT_PROCESSING));
+            });
+  }
+
+  @Test
+  void givenAPayment_whenTheBankIsAsked_thenItIsAlreadySavedAsPending() {
+    List<PaymentState> savedWhenAsked = new ArrayList<>();
+    AcquiringBank bank =
+        (c, m) -> {
+          payments.findById(ID).map(Payment::state).ifPresent(savedWhenAsked::add);
+          return BankOutcome.AUTHORIZED;
+        };
+
+    serviceAt(MID_JUNE, bank).handle(card(VALID_EXPIRY), MONEY);
+
+    assertThat(savedWhenAsked).containsExactly(PaymentState.PENDING);
   }
 
   @ParameterizedTest
@@ -56,7 +89,7 @@ class ProcessPaymentServiceTest {
   })
   void givenACardStillValid_whenProcessed_thenTheBankIsAsked(String now, int month, int year) {
     Payment payment =
-        serviceAt(now, (c, m) -> BankDecision.AUTHORIZED)
+        serviceAt(now, (c, m) -> BankOutcome.AUTHORIZED)
             .handle(card(new ExpiryDate(month, year)), MONEY);
 
     assertThat(payment.state()).isEqualTo(PaymentState.AUTHORIZED);
@@ -80,18 +113,6 @@ class ProcessPaymentServiceTest {
             () -> serviceAt(now, untouched).handle(card(new ExpiryDate(month, year)), MONEY))
         .isInstanceOf(InvalidPaymentException.class)
         .hasMessage("Card has expired");
-    assertThat(payments.findById(ID)).isEmpty();
-  }
-
-  @Test
-  void givenAnUnavailableBank_whenProcessed_thenNothingIsSaved() {
-    AcquiringBank unavailable =
-        (c, m) -> {
-          throw new BankUnavailableException("down", null);
-        };
-
-    assertThatThrownBy(() -> serviceAt(MID_JUNE, unavailable).handle(card(VALID_EXPIRY), MONEY))
-        .isInstanceOf(BankUnavailableException.class);
     assertThat(payments.findById(ID)).isEmpty();
   }
 

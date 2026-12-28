@@ -4,7 +4,9 @@ import com.checkout.payment.gateway.application.service.GetPaymentService;
 import com.checkout.payment.gateway.application.service.ProcessPaymentService;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+import com.checkout.payment.gateway.exception.BankUnavailableException;
 import com.checkout.payment.gateway.exception.EventProcessingException;
+import com.checkout.payment.gateway.exception.PaymentOutcomeUnknownException;
 import com.checkout.payment.gateway.model.PaymentMapper;
 import com.checkout.payment.gateway.model.PostPaymentRequest;
 import com.checkout.payment.gateway.model.PostPaymentResponse;
@@ -47,6 +49,11 @@ public class PaymentGatewayService {
         processPaymentService.handle(
             PaymentMapper.toCard(paymentRequest), PaymentMapper.toMoney(paymentRequest));
     LOG.info("Payment {} is {}", payment.id().value(), payment.state());
-    return PaymentMapper.toResponse(payment).orElseThrow();
+    return switch (payment.state()) {
+      case AUTHORIZED, DECLINED -> PaymentMapper.toResponse(payment).orElseThrow();
+      case FAILED -> throw new BankUnavailableException();
+      case UNKNOWN -> throw new PaymentOutcomeUnknownException(payment.id().value());
+      case PENDING -> throw new IllegalStateException("A processed payment can't be pending");
+    };
   }
 }

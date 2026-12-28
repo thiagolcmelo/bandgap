@@ -1,7 +1,7 @@
 package com.checkout.payment.gateway.application.service;
 
 import com.checkout.payment.gateway.application.port.AcquiringBank;
-import com.checkout.payment.gateway.application.port.BankDecision;
+import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
@@ -28,28 +28,33 @@ public class ProcessPaymentService {
     this.clock = clock;
   }
 
-  /** Nothing is saved if the bank is unavailable. The bank-failure step changes that. */
+  /** Saved before the bank is asked, so a crash or a timeout can't leave an unrecorded charge. */
   public Payment handle(CardDetails card, Money money) {
     card.expiry().requireNotExpiredAt(YearMonth.now(clock));
     Payment payment = Payment.pending(ids.next(), card.summary(), money);
-    BankDecision decision = bank.authorize(card, money);
+    payments.save(payment);
+    BankOutcome outcome = bank.authorize(card, money);
     payment.transitionTo(
-        stateAfter(decision), reasonFor(decision), TransitionActor.PAYMENT_PROCESSING);
+        stateAfter(outcome), reasonFor(outcome), TransitionActor.PAYMENT_PROCESSING);
     payments.save(payment);
     return payment;
   }
 
-  private static PaymentState stateAfter(BankDecision decision) {
-    return switch (decision) {
+  private static PaymentState stateAfter(BankOutcome outcome) {
+    return switch (outcome) {
       case AUTHORIZED -> PaymentState.AUTHORIZED;
       case DECLINED -> PaymentState.DECLINED;
+      case NOT_PROCESSED -> PaymentState.FAILED;
+      case UNKNOWN -> PaymentState.UNKNOWN;
     };
   }
 
-  private static TransitionReason reasonFor(BankDecision decision) {
-    return switch (decision) {
+  private static TransitionReason reasonFor(BankOutcome outcome) {
+    return switch (outcome) {
       case AUTHORIZED -> TransitionReason.BANK_AUTHORIZED;
       case DECLINED -> TransitionReason.BANK_DECLINED;
+      case NOT_PROCESSED -> TransitionReason.BANK_DID_NOT_PROCESS;
+      case UNKNOWN -> TransitionReason.BANK_OUTCOME_UNKNOWN;
     };
   }
 }

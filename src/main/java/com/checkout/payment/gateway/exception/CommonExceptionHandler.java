@@ -1,10 +1,10 @@
 package com.checkout.payment.gateway.exception;
 
-import com.checkout.payment.gateway.application.port.BankUnavailableException;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.FieldViolation;
 import com.checkout.payment.gateway.model.RejectedPaymentResponse;
+import com.checkout.payment.gateway.model.UnknownOutcomeResponse;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,7 +52,13 @@ public class CommonExceptionHandler {
 
   @ExceptionHandler(BankUnavailableException.class)
   public ResponseEntity<ErrorResponse> handleBankUnavailable(BankUnavailableException ex) {
-    LOG.error("Bank unavailable", ex);
-    return new ResponseEntity<>(new ErrorResponse("Bank unavailable"), HttpStatus.BAD_GATEWAY);
+    return new ResponseEntity<>(new ErrorResponse(ex.getMessage()), HttpStatus.BAD_GATEWAY);
+  }
+
+  @ExceptionHandler(PaymentOutcomeUnknownException.class)
+  public ResponseEntity<UnknownOutcomeResponse> handleOutcomeUnknown(
+      PaymentOutcomeUnknownException ex) {
+    return new ResponseEntity<>(
+        new UnknownOutcomeResponse(ex.paymentId(), ex.getMessage()), HttpStatus.GATEWAY_TIMEOUT);
   }
 }
