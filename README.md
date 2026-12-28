@@ -69,6 +69,41 @@ id, and the bank is not called. Every problem is reported at once:
 `amount`, `expiryMonth` and `expiryYear` must be JSON numbers, not text. A body that can't be read
 is also `Rejected`, with an empty `errors` list.
 
+## When the bank fails
+
+The question is always whether the shopper could have been charged:
+
+| What happened | State | `POST /payment` |
+|---|---|---|
+| Connection refused, connection timeout, `503` or `4xx` | `Failed`: not charged | `502`, `Bank unavailable` |
+| No answer in time, connection lost, other `5xx`, unreadable reply, anything else | `Unknown`: may have been charged | `504`, with the payment `id` and a warning |
+
+```json
+{"id":"<uuid>","message":"The payment outcome is unknown and the card may have been charged"}
+```
+
+A payment is saved as `Pending` before the bank is asked, so an unclear answer still leaves a
+record. The gateway never retries the bank by itself.
+
+`Pending`, `Failed` and `Unknown` are internal: `GET /payment/{id}` returns `404` for them.
+
+That a `503` means "not processed" is an assumption. The simulator uses it for a bank that is down,
+but doesn't say whether a payment could have gone through first.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Pending
+  Pending --> Authorized
+  Pending --> Declined
+  Pending --> Failed
+  Pending --> Unknown
+  Unknown --> Authorized
+  Unknown --> Declined
+  Unknown --> Failed
+```
+
+Any other move is refused. Each move is kept with its reason and the part of the system that made it.
+
 ## The contract
 
 The template's paths and response fields are unchanged. `POST /payment` is new, and its request
@@ -111,6 +146,6 @@ The template's `controller`, `model`, `service` and `repository` packages are th
 
 ## Not done yet
 
-- A bank failure saves nothing, so an ambiguous timeout could leave a charge unrecorded.
+- Nothing resolves an `Unknown` payment yet, or one left `Pending` by a crash.
 - There is no idempotency, so retrying a request can charge twice.
 - Payments are held in memory and lost on restart.
