@@ -1,7 +1,7 @@
 package com.checkout.payment.gateway.controller;
 
-import static com.checkout.payment.gateway.controller.PaymentRequestJson.AMOUNT;
-import static com.checkout.payment.gateway.controller.PaymentRequestJson.CURRENCY;
+import static com.checkout.payment.gateway.fixtures.PaymentRequestJson.AMOUNT;
+import static com.checkout.payment.gateway.fixtures.PaymentRequestJson.CURRENCY;
 import static com.checkout.payment.gateway.fixtures.TestCards.AUTHORIZED_NUMBER;
 import static com.checkout.payment.gateway.fixtures.TestCards.CVV;
 import static com.checkout.payment.gateway.fixtures.TestCards.LEADING_ZEROS_NUMBER;
@@ -23,12 +23,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.checkout.payment.gateway.controller.PaymentRequestJson.Field;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.checkout.payment.gateway.exception.EventProcessingException;
+import com.checkout.payment.gateway.fixtures.PaymentRequestJson;
+import com.checkout.payment.gateway.fixtures.PaymentRequestJson.Field;
 import com.checkout.payment.gateway.fixtures.TestPayments;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
@@ -94,6 +95,7 @@ class PaymentApiTest {
             .andExpect(jsonPath("$.cardNumberLastFour").value(8877))
             .andExpect(jsonPath("$.cardNumber").doesNotExist())
             .andExpect(jsonPath("$.cvv").doesNotExist())
+            .andExpect(jsonPath("$.message").doesNotHaveJsonPath())
             .andReturn()
             .getResponse()
             .getContentAsString();
@@ -167,7 +169,31 @@ class PaymentApiTest {
     assertThat(payments.findById(new PaymentId(id)))
         .map(Payment::state)
         .contains(PaymentState.UNKNOWN);
-    mvc.perform(get(PAYMENT_PATH + "/" + id)).andExpect(status().isNotFound());
+    mvc.perform(get(PAYMENT_PATH + "/" + id))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id.toString()))
+        .andExpect(jsonPath("$.status").value("Unknown"))
+        .andExpect(
+            jsonPath("$.message")
+                .value("The payment outcome is unknown and the card may have been charged"))
+        .andExpect(jsonPath("$.cardNumberLastFour").value(8877))
+        .andExpect(jsonPath("$.expiryMonth").value(VALID_EXPIRY.getMonthValue()))
+        .andExpect(jsonPath("$.expiryYear").value(VALID_EXPIRY.getYear()))
+        .andExpect(jsonPath("$.currency").value(CURRENCY))
+        .andExpect(jsonPath("$.amount").value(AMOUNT));
+  }
+
+  @ParameterizedTest
+  @EnumSource(names = {"AUTHORIZED", "DECLINED"})
+  void givenAClearOutcome_whenRetrieved_thenThereIsNoMessageField(PaymentState state)
+      throws Exception {
+    Payment payment = TestPayments.inState(state);
+    payments.save(payment);
+
+    mvc.perform(get(PAYMENT_PATH + "/" + payment.id().value()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.message").doesNotHaveJsonPath())
+        .andExpect(jsonPath("$.length()").value(7));
   }
 
   @Test
@@ -183,7 +209,7 @@ class PaymentApiTest {
   }
 
   @ParameterizedTest
-  @EnumSource(names = {"PENDING", "FAILED", "UNKNOWN"})
+  @EnumSource(names = {"PENDING", "FAILED"})
   void givenAPaymentInAnInternalState_whenRetrieved_thenItIsNotFound(PaymentState state)
       throws Exception {
     Payment payment = TestPayments.inState(state);
