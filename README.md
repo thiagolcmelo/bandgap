@@ -15,6 +15,25 @@ docker compose up -d bank_simulator
 ./gradlew bootRun
 ```
 
+Or run both in Docker, without Java:
+
+```bash
+docker compose --profile app up -d --wait
+```
+
+This downloads the gateway from [Docker Hub](https://hub.docker.com/r/thiagolcmelo/bandgap), or
+builds it here if it can't. Once downloaded it is kept, so to get a newer one:
+
+```bash
+docker compose --profile app pull
+```
+
+To stop everything:
+
+```bash
+docker compose --profile app down
+```
+
 The API is on port 8090, with Swagger UI at <http://localhost:8090/swagger-ui/index.html>.
 
 ## Try it
