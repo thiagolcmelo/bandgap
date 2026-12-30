@@ -1,0 +1,7 @@
+# Nothing gets in unless it is listed here.
+*
+!gradlew
+!gradle
+!build.gradle.kts
+!settings.gradle.kts
+!src/main
