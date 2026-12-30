@@ -1,0 +1,74 @@
+package com.checkout.payment.gateway.application.service;
+
+import com.checkout.payment.gateway.application.exception.IdempotencyKeyReusedException;
+import com.checkout.payment.gateway.application.exception.PaymentInProgressException;
+import com.checkout.payment.gateway.application.port.IdempotencyClaim;
+import com.checkout.payment.gateway.application.port.IdempotencyStore;
+import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
+import com.checkout.payment.gateway.application.port.RequestFingerprinter;
+import com.checkout.payment.gateway.domain.aggregate.Payment;
+import com.checkout.payment.gateway.domain.aggregate.PaymentState;
+import com.checkout.payment.gateway.domain.repository.PaymentRepository;
+import com.checkout.payment.gateway.domain.valueobject.CardDetails;
+import com.checkout.payment.gateway.domain.valueobject.IdempotencyKey;
+import com.checkout.payment.gateway.domain.valueobject.Money;
+import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+
+/** One key means one payment, and the bank is asked at most once for it. */
+public class IdempotentPaymentService {
+
+  private final ProcessPaymentService processPayment;
+  private final IdempotencyStore store;
+  private final RequestFingerprinter fingerprinter;
+  private final PaymentRepository payments;
+  private final PaymentIdGenerator ids;
+
+  public IdempotentPaymentService(
+      ProcessPaymentService processPayment,
+      IdempotencyStore store,
+      RequestFingerprinter fingerprinter,
+      PaymentRepository payments,
+      PaymentIdGenerator ids) {
+    this.processPayment = processPayment;
+    this.store = store;
+    this.fingerprinter = fingerprinter;
+    this.payments = payments;
+    this.ids = ids;
+  }
+
+  /**
+   * @throws PaymentInProgressException if the first request with this key has no outcome yet
+   * @throws IdempotencyKeyReusedException if the key was used for a different payment
+   */
+  public Payment handle(IdempotencyKey key, CardDetails card, Money money) {
+    IdempotencyClaim claim = store.claim(key, fingerprinter.fingerprint(card, money), ids.next());
+    return switch (claim.outcome()) {
+      case CLAIMED ->
+          processPayment.askBank(openOrRelease(key, claim.paymentId(), card, money), card, money);
+      case TAKEN_BY_SAME_REQUEST -> outcomeOf(claim.paymentId());
+      case TAKEN_BY_DIFFERENT_REQUEST -> throw new IdempotencyKeyReusedException();
+    };
+  }
+
+  /**
+   * The only place that gives a key back: the bank was not asked yet, so trying again is safe. Once
+   * it may have been asked, the key is kept whatever happens.
+   */
+  private Payment openOrRelease(
+      IdempotencyKey key, PaymentId paymentId, CardDetails card, Money money) {
+    try {
+      return processPayment.open(paymentId, card, money);
+    } catch (RuntimeException | Error e) {
+      store.release(key, paymentId);
+      throw e;
+    }
+  }
+
+  /** Read from the payment itself, so there is no second copy of the result to keep in step. */
+  private Payment outcomeOf(PaymentId id) {
+    return payments
+        .findById(id)
+        .filter(payment -> payment.state() != PaymentState.PENDING)
+        .orElseThrow(PaymentInProgressException::new);
+  }
+}

@@ -1,8 +1,11 @@
 package com.checkout.payment.gateway.configuration;
 
 import com.checkout.payment.gateway.application.port.AcquiringBank;
+import com.checkout.payment.gateway.application.port.IdempotencyStore;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
+import com.checkout.payment.gateway.application.port.RequestFingerprinter;
 import com.checkout.payment.gateway.application.service.GetPaymentService;
+import com.checkout.payment.gateway.application.service.IdempotentPaymentService;
 import com.checkout.payment.gateway.application.service.ProcessPaymentService;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
@@ -28,6 +31,16 @@ public class ApplicationServiceConfiguration {
   public ProcessPaymentService processPaymentService(
       AcquiringBank bank, PaymentRepository payments, PaymentIdGenerator ids, Clock clock) {
     return new ProcessPaymentService(bank, payments, ids, clock);
+  }
+
+  @Bean
+  public IdempotentPaymentService idempotentPaymentService(
+      ProcessPaymentService processPayment,
+      IdempotencyStore store,
+      RequestFingerprinter fingerprinter,
+      PaymentRepository payments,
+      PaymentIdGenerator ids) {
+    return new IdempotentPaymentService(processPayment, store, fingerprinter, payments, ids);
   }
 
   @Bean
