@@ -1,11 +1,27 @@
 # bandgap
 
-A payment gateway for the [Checkout.com engineering assessment](https://github.com/cko-recruitment/),
-built from the official Java template.
+A payment gateway: it takes a card payment from a merchant, asks the bank to authorize it, and lets
+the merchant look the payment up later. It is built from Checkout.com's
+[Java template](https://github.com/cko-recruitment/) for their engineering assessment.
 
 ## Run it
 
-You need Docker and a JDK (Gradle downloads Java 17 if it is missing).
+**With Docker only.** No Java needed:
+
+```bash
+docker compose --profile app up -d --wait
+```
+
+The gateway comes from [Docker Hub](https://hub.docker.com/r/thiagolcmelo/bandgap), or is built here
+if it can't be downloaded. Once downloaded it is kept, so `docker compose --profile app pull` gets a
+newer one. This stops everything:
+
+```bash
+docker compose --profile app down
+```
+
+**Or the template's way**, with Docker for the bank simulator and a JDK for the gateway. Gradle
+downloads Java 17 if it is missing:
 
 ```bash
 docker compose up -d bank_simulator
@@ -15,84 +31,140 @@ docker compose up -d bank_simulator
 ./gradlew bootRun
 ```
 
-Or run both in Docker, without Java:
-
-```bash
-docker compose --profile app up -d --wait
-```
-
-This downloads the gateway from [Docker Hub](https://hub.docker.com/r/thiagolcmelo/bandgap), or
-builds it here if it can't. Once downloaded it is kept, so to get a newer one:
-
-```bash
-docker compose --profile app pull
-```
-
-To stop everything:
-
-```bash
-docker compose --profile app down
-```
-
-The API is on port 8090, with Swagger UI at <http://localhost:8090/swagger-ui/index.html>.
+Either way the API is on port 8090, with Swagger UI at
+<http://localhost:8090/swagger-ui/index.html>.
 
 ## Try it
 
-Make a payment:
+The simulator decides by the last digit of the card number.
+
+**Authorized** (odd digit):
 
 ```bash
 curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100,"cvv":"123"}'
 ```
 
+`201`, and the `Location` header says where to find the payment:
+
 ```json
-{"id":"<uuid>","status":"Authorized","cardNumberLastFour":8877,"expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100}
+{"amount":100,"cardNumberLastFour":8877,"currency":"GBP","expiryMonth":4,"expiryYear":2030,"id":"<uuid>","status":"Authorized"}
 ```
 
-Retrieve it, using the `id` from the response:
+**Look it up**, with the `id` from that answer. It returns `200` and the same body:
 
 ```bash
 curl -i localhost:8090/payment/<id>
 ```
 
-Send the same payment twice with an `Idempotency-Key`. Run this command two times:
+**Declined** (even digit). It returns `201` with `"status":"Declined"`:
+
+```bash
+curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248878","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100,"cvv":"123"}'
+```
+
+**Rejected**, with every problem at once. The bank is never asked:
+
+```bash
+curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNumber":"123","expiryMonth":4,"expiryYear":2030,"currency":"BRL","amount":100,"cvv":"123"}'
+```
+
+`400`:
+
+```json
+{"status":"Rejected","message":"The payment request is invalid","errors":[{"field":"cardNumber","message":"Card number must be 14 to 19 digits"},{"field":"currency","message":"Unsupported currency"}]}
+```
+
+**Bank unavailable** (ends in 0). It returns `502` with `{"message":"Bank unavailable"}`, and nobody
+was charged:
+
+```bash
+curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248870","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100,"cvv":"123"}'
+```
+
+**Unknown.** Freeze the bank, so that it never answers. The payment then takes 10 seconds:
+
+```bash
+docker pause bank_simulator
+```
+
+```bash
+curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100,"cvv":"123"}'
+```
+
+```bash
+docker unpause bank_simulator
+```
+
+`504`, with an `id` to look up later:
+
+```json
+{"id":"<uuid>","message":"The payment outcome is unknown and the card may have been charged"}
+```
+
+**Pay twice, charge once.** Run this two times. Both answers have the same `id`:
 
 ```bash
 curl -i localhost:8090/payment -H 'Idempotency-Key: order-1001' -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100,"cvv":"123"}'
 ```
 
-Both answers have the same `id`: the shopper is charged once. Now use that key for another amount,
-and it is refused with `422`:
-
-```bash
-curl -i localhost:8090/payment -H 'Idempotency-Key: order-1001' -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":999,"cvv":"123"}'
-```
-
-The simulator counts the requests it gets, so you can check that repeats never reach the bank:
+The simulator counts the requests it gets, so you can see that the repeat never reached it:
 
 ```bash
 curl -s localhost:2525/imposters/8080 | grep numberOfRequests
 ```
 
-The bank simulator decides by the last digit of the card number:
-
-| Card ends in | Response |
-|---|---|
-| 1, 3, 5, 7, 9 | `201`, `Authorized` |
-| 2, 4, 6, 8 | `201`, `Declined` |
-| 0 | `502`, `Bank unavailable` |
-
-If every payment returns `502`, something else on your machine (a local Kubernetes cluster, for
-example) may be answering on port 8080. Point the gateway at the simulator over IPv6 instead:
+The same key with another amount is refused with `422`:
 
 ```bash
-BANK_URL='http://[::1]:8080' ./gradlew bootRun
+curl -i localhost:8090/payment -H 'Idempotency-Key: order-1001' -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":999,"cvv":"123"}'
 ```
 
-## Paying safely more than once
+## How it works
 
-If a merchant loses the answer to a payment, it can't know whether the shopper was charged. With an
-`Idempotency-Key` it can send the request again. One key means one payment, and the bank is asked at
-most once for it. The key is optional: without one, two identical requests are two payments.
+The rules live in the middle and know nothing about HTTP, Spring or storage. Everything around them
+can be replaced.
+
+```mermaid
+flowchart LR
+  M[Merchant] --> C[controller<br/>validates the request]
+  C --> A[application.service<br/>claims the key, saves, asks the bank]
+  A --> D[domain<br/>Payment and its rules]
+  A -.->|port| B[infrastructure<br/>bank client] --> Bank[(Bank)]
+  A -.->|port| S[infrastructure<br/>in-memory storage]
+```
+
+| Package | Holds |
+|---|---|
+| `domain.aggregate` | `Payment`, the aggregate root, with its states and history |
+| `domain.valueobject` | `Money`, `CardDetails`, `ExpiryDate` and the rest |
+| `domain.repository` | The repository interface |
+| `application.service` | One application service per use case |
+| `application.port` | What the services need from outside, such as the acquiring bank |
+| `infrastructure` | Adapters behind the ports and repositories |
+| `configuration` | Which implementation is used for each |
+| `controller`, `model`, `service`, `repository`, `exception` | The template's packages: the HTTP layer |
+
+To read the core alone, start with `ProcessPaymentService` and `IdempotentPaymentService`. Their
+tests need no Spring and no web server.
+
+### What the merchant is told
+
+The question is always whether the shopper could have been charged:
+
+| What happened | State | `POST /payment` | `GET /payment/{id}` |
+|---|---|---|---|
+| The bank said yes or no | `Authorized` or `Declined` | `201` | `200` |
+| The request is invalid, or the card expired | Nothing is stored | `400` | |
+| Not charged: never reached the bank, `503` or `4xx` | `Failed` | `502` | `404` |
+| Maybe charged: no answer, connection lost, other `5xx`, unreadable reply | `Unknown` | `504` with the `id` | `200` with the same warning |
+| The bank answered, but we couldn't save it | Stays `Pending` | `504` with the `id` | `404` |
+
+If the bank was never reached, the gateway tries once more, because nothing was sent. It never
+repeats a payment that the bank might have seen. [More on unknown outcomes](docs/decisions/0004-unknown-outcomes-and-retries.md).
+
+### Repeating a payment with an `Idempotency-Key`
+
+The key is optional. Without one, two identical requests are two payments.
 
 | The first request with this key | A repeat gets |
 |---|---|
@@ -103,109 +175,9 @@ most once for it. The key is optional: without one, two identical requests are t
 | Was for a different payment | `422` |
 | Was rejected, or failed before the bank was asked with a `500` | A fresh attempt, as the key was not used up |
 
-```mermaid
-flowchart TD
-  R[Request with a key] --> V{Valid?}
-  V -->|no| B[400, key not used]
-  V -->|yes| C{Claim the key}
-  C -->|free| S[Save as Pending] --> Bank[Ask the bank] --> O[Save the outcome]
-  C -->|same request| P[Read that payment] --> A[Same answer, or 409 if Pending]
-  C -->|different request| U[422]
-```
+[More on idempotency](docs/decisions/0005-idempotency.md).
 
-Two requests are the same if the card number, expiry date, amount and currency match. We keep an
-HMAC of those, which is a hash that needs a secret, and never the card data itself.
-
-Limits to know about:
-
-- A changed CVV alone isn't noticed, because nothing derived from a CVV may be stored.
-- If the bank answers but we can't save its answer, repeats get `409` until something resolves that
-  payment. Nothing does yet.
-- Keys are shared by all callers until there is authentication.
-- Keys never expire, and a restart forgets them together with the payments.
-
-## Rejected payments
-
-An invalid request, including an expired card, gets `400`. No payment is created, so there is no
-id, and the bank is not called. Every problem is reported at once:
-
-```json
-{
-  "status": "Rejected",
-  "message": "The payment request is invalid",
-  "errors": [
-    {"field": "cardNumber", "message": "Card number must be 14 to 19 digits"},
-    {"field": "currency", "message": "Unsupported currency"}
-  ]
-}
-```
-
-`amount`, `expiryMonth` and `expiryYear` must be JSON numbers, not text. A body that can't be read
-is also `Rejected`, with an empty `errors` list.
-
-## When the bank fails
-
-The question is always whether the shopper could have been charged:
-
-| What happened | State | `POST /payment` |
-|---|---|---|
-| Connection refused, connection timeout, `503` or `4xx` | `Failed`: not charged | `502`, `Bank unavailable` |
-| No answer in time, connection lost, other `5xx`, unreadable reply, anything else | `Unknown`: may have been charged | `504`, with the payment `id` and a warning |
-
-```json
-{"id":"<uuid>","message":"The payment outcome is unknown and the card may have been charged"}
-```
-
-A payment is saved as `Pending` before the bank is asked, so an unclear answer still leaves a
-record. If the bank answers but we can't save its answer, the merchant gets the same `504` and the
-record stays `Pending`.
-
-The gateway tries again only when it never reached the bank, because then nothing was sent. It
-pauses for 200 ms (`bank.retry-pause`) and retries once. A refused connection still fails quickly,
-but an address that never answers takes about 4 seconds: two connection timeouts of 2 seconds each.
-
-Looking up an `Unknown` payment gives the payment with the same warning:
-
-```json
-{"id":"<uuid>","status":"Unknown","cardNumberLastFour":8877,"expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100,"message":"The payment outcome is unknown and the card may have been charged"}
-```
-
-`Pending` and `Failed` are internal: `GET /payment/{id}` returns `404` for them.
-
-That a `503` means "not processed" is an assumption. The simulator uses it for a bank that is down,
-but doesn't say whether a payment could have gone through first.
-
-```mermaid
-stateDiagram-v2
-  [*] --> Pending
-  Pending --> Authorized
-  Pending --> Declined
-  Pending --> Failed
-  Pending --> Unknown
-  Unknown --> Authorized
-  Unknown --> Declined
-  Unknown --> Failed
-```
-
-Any other move is refused. Each move is kept with its reason and the part of the system that made it.
-
-## Two writers, one payment
-
-Each payment carries the version it was read at, and a save is refused if a newer one is already
-stored. So when two threads change the same payment, exactly one wins and no history is lost. In
-memory the check and the write are one `ConcurrentHashMap.compute`. In a database it will be
-`UPDATE ... WHERE id = ? AND version = ?`. The tests in `PaymentRepositoryContract` apply to both.
-
-## Other errors
-
-Every error has a `message`. A wrong method, media type or path keeps its usual status (`405`,
-`415`, `404`), and anything unexpected is a `500` with `Something went wrong`. The log then has the
-stack trace without the exception messages, because those can quote a card number.
-
-## The contract
-
-The template's paths and response fields are unchanged, except that an `Unknown` payment also has a
-`message`. `POST /payment` is new, and its request takes the full card number and CVV as text:
+### The request
 
 | Field | Example |
 |---|---|
@@ -215,26 +187,18 @@ The template's paths and response fields are unchanged, except that an `Unknown`
 | `amount` | `100` (minor units) |
 | `cvv` | `"123"` |
 
-The template's `snake_case` names (`card_number`, `expiry_month`, `expiry_year`) are accepted too.
+Numbers must be JSON numbers, not text. `card_number`, `expiry_month` and `expiry_year` are accepted
+too. A body that can't be read is also `Rejected`, with an empty `errors` list.
 
-`cardNumberLastFour` is a number, as in the template, so a card ending `0012` returns `12`.
-Pad it to four digits with leading zeros when displaying it.
+`cardNumberLastFour` is a number, as in the template, so a card ending `0012` returns `12`. Pad it
+to four digits with leading zeros when displaying it.
 
-## Layout
+Every other error has a `message` too: `404`, `405`, `415`, and `500` for anything unexpected.
 
-Packages under `com.checkout.payment.gateway`, named after their DDD role:
+### Card data
 
-| Package | Holds |
-|---|---|
-| `domain.aggregate` | `Payment`, the aggregate root |
-| `domain.valueobject` | `Money`, `CardDetails`, `ExpiryDate` and the rest |
-| `domain.repository` | The repository interface |
-| `application.service` | One application service per use case |
-| `application.port` | What the services need from outside, such as the acquiring bank |
-| `infrastructure` | Adapters behind the ports and repositories |
-| `configuration` | Which implementation is used for each |
-
-The template's `controller`, `model`, `service` and `repository` packages are the HTTP layer.
+The full card number and the CVV go to the bank and nowhere else. They are never stored, and errors
+are logged without their messages, because those can quote a card number.
 
 ## Test
 
@@ -242,18 +206,68 @@ The template's `controller`, `model`, `service` and `repository` packages are th
 ./gradlew check
 ```
 
-The acceptance tests say in plain English what the gateway promises. They are the `.feature` files
-in [`src/test/resources/features`](src/test/resources/features), and they run against the whole
-application over HTTP, with a pretend bank. `check` includes them. To run only them:
+This runs every test and checks the formatting.
+
+- **Acceptance tests** say in plain English what the gateway promises. They are the `.feature` files
+  in [`src/test/resources/features`](src/test/resources/features), and run against the whole
+  application over HTTP, with a pretend bank.
+- **Unit, API and contract tests** cover the details. The storage tests are contracts that any other
+  storage must pass too, and the races are tested with many requests at once.
+- **ArchUnit** keeps the domain free of Spring and HTTP.
+- **The template's own tests** pass unmodified.
+
+To run only the acceptance tests, which leaves a report in `build/reports/acceptance-tests.html`:
 
 ```bash
 ./gradlew test --tests '*AcceptanceTest'
 ```
 
-A readable report is then in `build/reports/acceptance-tests.html`.
+## Settings
 
-## Not done yet
+They are in [`application.properties`](src/main/resources/application.properties). An environment
+variable overrides each one, such as `BANK_URL` for `bank.url`.
+
+| Setting | Default | |
+|---|---|---|
+| `server.port` | `8090` | |
+| `bank.url` | `http://localhost:8080` | Java refuses host names with an underscore |
+| `bank.connect-timeout` | `2s` | |
+| `bank.read-timeout` | `10s` | After this the outcome is `Unknown` |
+| `bank.retry-pause` | `200ms` | Before the only retry |
+
+**If every payment returns `502` with `bootRun`**, something else on your machine, such as a local
+Kubernetes cluster, may be answering on port 8080. Reach the simulator over IPv6 instead:
+
+```bash
+BANK_URL='http://[::1]:8080' ./gradlew bootRun
+```
+
+## Known limits
 
 - Nothing resolves an `Unknown` payment yet, or one left `Pending` by a crash.
+- Payments and idempotency keys are held in memory: a restart forgets them, and two instances don't
+  share them.
+- There is no authentication, so all callers share the same keys.
 - Without an `Idempotency-Key`, retrying a request can charge twice.
-- Payments and idempotency keys are held in memory and lost on restart.
+- A repeat with only the CVV changed counts as the same payment.
+
+## Next steps
+
+Planned, in this order:
+
+1. Postgres, with the history of each payment
+2. Authentication
+3. A job that finds payments stuck in `Pending` and marks them for follow-up
+4. Basic metrics
+
+## Decisions
+
+Why it is built this way, a page or less each:
+
+1. [Stay on Java 17](docs/decisions/0001-java-17.md)
+2. [Keep the template's contract and classes](docs/decisions/0002-keep-the-template.md)
+3. [Call the bank while the merchant waits](docs/decisions/0003-call-the-bank-synchronously.md)
+4. [Unknown outcomes and retries](docs/decisions/0004-unknown-outcomes-and-retries.md)
+5. [Idempotency](docs/decisions/0005-idempotency.md)
+6. [Store in memory first, behind ports](docs/decisions/0006-in-memory-first.md)
+7. [What a 3 to 5 hour version would leave out](docs/decisions/0007-a-smaller-version.md)
