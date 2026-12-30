@@ -145,7 +145,13 @@ The gateway tries again only when it never reached the bank, because then nothin
 pauses for 200 ms (`bank.retry-pause`) and retries once. A refused connection still fails quickly,
 but an address that never answers takes about 4 seconds: two connection timeouts of 2 seconds each.
 
-`Pending`, `Failed` and `Unknown` are internal: `GET /payment/{id}` returns `404` for them.
+Looking up an `Unknown` payment gives the payment with the same warning:
+
+```json
+{"id":"<uuid>","status":"Unknown","cardNumberLastFour":8877,"expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100,"message":"The payment outcome is unknown and the card may have been charged"}
+```
+
+`Pending` and `Failed` are internal: `GET /payment/{id}` returns `404` for them.
 
 That a `503` means "not processed" is an assumption. The simulator uses it for a bank that is down,
 but doesn't say whether a payment could have gone through first.
@@ -179,8 +185,8 @@ stack trace without the exception messages, because those can quote a card numbe
 
 ## The contract
 
-The template's paths and response fields are unchanged. `POST /payment` is new, and its request
-takes the full card number and CVV as text:
+The template's paths and response fields are unchanged, except that an `Unknown` payment also has a
+`message`. `POST /payment` is new, and its request takes the full card number and CVV as text:
 
 | Field | Example |
 |---|---|

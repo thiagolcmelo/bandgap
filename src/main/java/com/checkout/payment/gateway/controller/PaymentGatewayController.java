@@ -3,6 +3,7 @@ package com.checkout.payment.gateway.controller;
 import com.checkout.payment.gateway.model.PostPaymentRequest;
 import com.checkout.payment.gateway.model.PostPaymentResponse;
 import com.checkout.payment.gateway.service.PaymentGatewayService;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import java.net.URI;
 import java.util.UUID;
@@ -39,6 +40,10 @@ public class PaymentGatewayController {
     return ResponseEntity.created(URI.create(PAYMENT_PATH + "/" + payment.getId())).body(payment);
   }
 
+  @Operation(
+      description =
+          "Status Unknown means that the bank gave no clear answer, so the card may have been"
+              + " charged. Only then is there a message.")
   @GetMapping("/payment/{id}")
   public ResponseEntity<PostPaymentResponse> getPostPaymentEventById(@PathVariable UUID id) {
     return new ResponseEntity<>(paymentGatewayService.getPaymentById(id), HttpStatus.OK);

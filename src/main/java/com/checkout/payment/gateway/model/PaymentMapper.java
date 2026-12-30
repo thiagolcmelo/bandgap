@@ -31,8 +31,8 @@ public final class PaymentMapper {
   }
 
   /**
-   * Empty if the payment was neither authorized nor declined, because internal states are never
-   * exposed.
+   * Empty if the payment is still pending or has failed, because the merchant was never given its
+   * id.
    */
   public static Optional<PostPaymentResponse> toResponse(Payment payment) {
     return merchantStatus(payment.state()).map(status -> toResponse(payment, status));
@@ -42,7 +42,15 @@ public final class PaymentMapper {
     return switch (state) {
       case AUTHORIZED -> Optional.of(PaymentStatus.AUTHORIZED);
       case DECLINED -> Optional.of(PaymentStatus.DECLINED);
-      case PENDING, FAILED, UNKNOWN -> Optional.empty();
+      case UNKNOWN -> Optional.of(PaymentStatus.UNKNOWN);
+      case PENDING, FAILED -> Optional.empty();
+    };
+  }
+
+  private static String warningFor(PaymentStatus status) {
+    return switch (status) {
+      case UNKNOWN -> UnknownOutcomeResponse.WARNING;
+      case AUTHORIZED, DECLINED, REJECTED -> null;
     };
   }
 
@@ -50,6 +58,7 @@ public final class PaymentMapper {
     PostPaymentResponse response = new PostPaymentResponse();
     response.setId(payment.id().value());
     response.setStatus(status);
+    response.setMessage(warningFor(status));
     // The contract has a number here, so "0012" goes out as 12 and readers pad it back.
     response.setCardNumberLastFour(Integer.parseInt(payment.card().lastFour()));
     response.setExpiryMonth(payment.card().expiry().month());
@@ -64,6 +73,7 @@ public final class PaymentMapper {
         switch (response.getStatus()) {
           case AUTHORIZED -> PaymentState.AUTHORIZED;
           case DECLINED -> PaymentState.DECLINED;
+          case UNKNOWN -> PaymentState.UNKNOWN;
           case REJECTED -> throw new IllegalArgumentException("Rejected payments are not stored");
         };
     return Payment.restore(

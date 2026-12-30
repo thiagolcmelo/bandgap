@@ -1,6 +1,7 @@
 package com.checkout.payment.gateway.model;
 
 import com.checkout.payment.gateway.enums.PaymentStatus;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.UUID;
 
 public class PostPaymentResponse {
@@ -11,6 +12,10 @@ public class PostPaymentResponse {
   private int expiryYear;
   private String currency;
   private int amount;
+
+  /** Left out of the JSON unless there is something to warn about. */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  private String message;
 
   public UUID getId() {
     return id;
@@ -66,6 +71,14 @@ public class PostPaymentResponse {
 
   public void setAmount(int amount) {
     this.amount = amount;
+  }
+
+  public String getMessage() {
+    return message;
+  }
+
+  public void setMessage(String message) {
+    this.message = message;
   }
 
   @Override
