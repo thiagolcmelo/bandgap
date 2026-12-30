@@ -19,7 +19,8 @@ public class AcquiringBankConfiguration {
       RestClient.Builder builder,
       @Value("${bank.url}") String url,
       @Value("${bank.connect-timeout}") Duration connectTimeout,
-      @Value("${bank.read-timeout}") Duration readTimeout) {
+      @Value("${bank.read-timeout}") Duration readTimeout,
+      @Value("${bank.retry-pause}") Duration retryPause) {
     // HTTP/1.1: the JDK client would otherwise try to upgrade plain connections to HTTP/2.
     HttpClient client =
         HttpClient.newBuilder()
@@ -28,6 +29,7 @@ public class AcquiringBankConfiguration {
             .build();
     JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(client);
     requestFactory.setReadTimeout(readTimeout);
-    return new SimulatorBankClient(builder.baseUrl(url).requestFactory(requestFactory).build());
+    return new SimulatorBankClient(
+        builder.baseUrl(url).requestFactory(requestFactory).build(), retryPause);
   }
 }
