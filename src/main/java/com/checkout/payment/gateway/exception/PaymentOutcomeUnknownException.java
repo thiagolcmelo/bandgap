@@ -8,7 +8,7 @@ public class PaymentOutcomeUnknownException extends RuntimeException {
   private final UUID paymentId;
 
   public PaymentOutcomeUnknownException(UUID paymentId) {
-    super("The payment outcome is unknown and the card may have been charged");
+    super("The outcome of payment %s is unknown".formatted(paymentId));
     this.paymentId = paymentId;
   }
 

@@ -5,6 +5,7 @@ import static com.checkout.payment.gateway.fixtures.TestCards.CVV;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
@@ -13,6 +14,7 @@ import com.checkout.payment.gateway.domain.aggregate.StateTransition;
 import com.checkout.payment.gateway.domain.aggregate.TransitionActor;
 import com.checkout.payment.gateway.domain.aggregate.TransitionReason;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
+import com.checkout.payment.gateway.domain.exception.StalePaymentException;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.CardNumber;
 import com.checkout.payment.gateway.domain.valueobject.Currency;
@@ -32,6 +34,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ProcessPaymentServiceTest {
 
@@ -117,6 +120,45 @@ class ProcessPaymentServiceTest {
         .isInstanceOf(InvalidPaymentException.class)
         .hasMessage("Card has expired");
     assertThat(payments.findById(ID)).isEmpty();
+  }
+
+  @Test
+  void givenThePendingPaymentCannotBeSaved_whenProcessed_thenTheBankIsNotAsked() {
+    AcquiringBank untouched =
+        (c, m) -> {
+          throw new AssertionError("The bank must not be asked");
+        };
+    // The id is taken, so saving a new payment under it is refused.
+    payments.save(Payment.pending(ID, card(VALID_EXPIRY).summary(), MONEY));
+
+    assertThatThrownBy(() -> serviceAt(MID_JUNE, untouched).handle(card(VALID_EXPIRY), MONEY))
+        .isInstanceOf(StalePaymentException.class);
+  }
+
+  @ParameterizedTest
+  @EnumSource(BankOutcome.class)
+  void givenSomeoneElseSavedMeanwhile_whenTheBankAnswers_thenTheirChangeIsKeptAndTheOutcomeReported(
+      BankOutcome outcome) {
+    AcquiringBank bank =
+        (c, m) -> {
+          Payment theirs = payments.findById(ID).orElseThrow();
+          theirs.transitionTo(
+              PaymentState.UNKNOWN,
+              TransitionReason.BANK_OUTCOME_UNKNOWN,
+              TransitionActor.PAYMENT_PROCESSING);
+          payments.save(theirs);
+          return outcome;
+        };
+
+    assertThatThrownBy(() -> serviceAt(MID_JUNE, bank).handle(card(VALID_EXPIRY), MONEY))
+        .isInstanceOfSatisfying(
+            OutcomeNotSavedException.class,
+            e -> {
+              assertThat(e.paymentId()).isEqualTo(ID);
+              assertThat(e.outcome()).isEqualTo(outcome);
+            })
+        .hasCauseInstanceOf(StalePaymentException.class);
+    assertThat(payments.findById(ID)).map(Payment::state).contains(PaymentState.UNKNOWN);
   }
 
   /** Card numbers can't tell the payments apart once stored, so the amount does. */

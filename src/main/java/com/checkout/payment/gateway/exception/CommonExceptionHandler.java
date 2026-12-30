@@ -1,11 +1,13 @@
 package com.checkout.payment.gateway.exception;
 
+import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.FieldViolation;
 import com.checkout.payment.gateway.model.RejectedPaymentResponse;
 import com.checkout.payment.gateway.model.UnknownOutcomeResponse;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -59,7 +61,23 @@ public class CommonExceptionHandler {
   @ExceptionHandler(PaymentOutcomeUnknownException.class)
   public ResponseEntity<UnknownOutcomeResponse> handleOutcomeUnknown(
       PaymentOutcomeUnknownException ex) {
-    return new ResponseEntity<>(
-        new UnknownOutcomeResponse(ex.paymentId(), ex.getMessage()), HttpStatus.GATEWAY_TIMEOUT);
+    return outcomeUnknown(ex.paymentId());
+  }
+
+  /**
+   * We may know the outcome, but we have no record of it, so the merchant gets the same warning.
+   */
+  @ExceptionHandler(OutcomeNotSavedException.class)
+  public ResponseEntity<UnknownOutcomeResponse> handleOutcomeNotSaved(OutcomeNotSavedException ex) {
+    LOG.error(
+        "Payment {} could not be saved, bank outcome {}",
+        ex.paymentId().value(),
+        ex.outcome(),
+        RedactedException.of(ex));
+    return outcomeUnknown(ex.paymentId().value());
+  }
+
+  private static ResponseEntity<UnknownOutcomeResponse> outcomeUnknown(UUID paymentId) {
+    return new ResponseEntity<>(UnknownOutcomeResponse.of(paymentId), HttpStatus.GATEWAY_TIMEOUT);
   }
 }

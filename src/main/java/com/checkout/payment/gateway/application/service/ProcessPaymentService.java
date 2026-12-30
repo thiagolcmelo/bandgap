@@ -1,5 +1,6 @@
 package com.checkout.payment.gateway.application.service;
 
+import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
@@ -28,14 +29,30 @@ public class ProcessPaymentService {
     this.clock = clock;
   }
 
-  /** Saved before the bank is asked, so a crash or a timeout can't leave an unrecorded charge. */
+  /**
+   * Saved before the bank is asked, so a crash or a timeout can't leave an unrecorded charge. If
+   * that first save fails, the bank is never asked.
+   *
+   * @throws OutcomeNotSavedException if the bank answered but its answer could not be stored
+   */
   public Payment handle(CardDetails card, Money money) {
     card.expiry().requireNotExpiredAt(YearMonth.now(clock));
     Payment payment = payments.save(Payment.pending(ids.next(), card.summary(), money));
     BankOutcome outcome = bank.authorize(card, money);
     payment.transitionTo(
         stateAfter(outcome), reasonFor(outcome), TransitionActor.PAYMENT_PROCESSING);
-    return payments.save(payment);
+    return saveOutcome(payment, outcome);
+  }
+
+  /**
+   * Whatever stops the save, the bank has already acted, so this can't pass as an ordinary error.
+   */
+  private Payment saveOutcome(Payment payment, BankOutcome outcome) {
+    try {
+      return payments.save(payment);
+    } catch (RuntimeException e) {
+      throw new OutcomeNotSavedException(payment.id(), outcome, e);
+    }
   }
 
   private static PaymentState stateAfter(BankOutcome outcome) {
