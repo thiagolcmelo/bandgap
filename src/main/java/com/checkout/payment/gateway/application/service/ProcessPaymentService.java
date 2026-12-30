@@ -11,6 +11,7 @@ import com.checkout.payment.gateway.domain.aggregate.TransitionReason;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.Money;
+import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import java.time.Clock;
 import java.time.YearMonth;
 
@@ -30,14 +31,23 @@ public class ProcessPaymentService {
   }
 
   /**
-   * Saved before the bank is asked, so a crash or a timeout can't leave an unrecorded charge. If
-   * that first save fails, the bank is never asked.
-   *
    * @throws OutcomeNotSavedException if the bank answered but its answer could not be stored
    */
   public Payment handle(CardDetails card, Money money) {
+    return askBank(open(ids.next(), card, money), card, money);
+  }
+
+  /**
+   * Saved before the bank is asked, so a crash or a timeout can't leave an unrecorded charge. If
+   * this fails, nobody was charged.
+   */
+  Payment open(PaymentId id, CardDetails card, Money money) {
     card.expiry().requireNotExpiredAt(YearMonth.now(clock));
-    Payment payment = payments.save(Payment.pending(ids.next(), card.summary(), money));
+    return payments.save(Payment.pending(id, card.summary(), money));
+  }
+
+  /** From here on the shopper may be charged, whatever happens. */
+  Payment askBank(Payment payment, CardDetails card, Money money) {
     BankOutcome outcome = bank.authorize(card, money);
     payment.transitionTo(
         stateAfter(outcome), reasonFor(outcome), TransitionActor.PAYMENT_PROCESSING);

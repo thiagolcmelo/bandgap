@@ -1,8 +1,12 @@
 package com.checkout.payment.gateway.service;
 
 import com.checkout.payment.gateway.application.service.GetPaymentService;
+import com.checkout.payment.gateway.application.service.IdempotentPaymentService;
 import com.checkout.payment.gateway.application.service.ProcessPaymentService;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
+import com.checkout.payment.gateway.domain.valueobject.CardDetails;
+import com.checkout.payment.gateway.domain.valueobject.IdempotencyKey;
+import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.checkout.payment.gateway.exception.BankUnavailableException;
 import com.checkout.payment.gateway.exception.EventProcessingException;
@@ -22,15 +26,18 @@ public class PaymentGatewayService {
   private static final Logger LOG = LoggerFactory.getLogger(PaymentGatewayService.class);
 
   private final ProcessPaymentService processPaymentService;
+  private final IdempotentPaymentService idempotentPaymentService;
   private final GetPaymentService getPaymentService;
 
   private final PaymentRequestValidator validator;
 
   public PaymentGatewayService(
       ProcessPaymentService processPaymentService,
+      IdempotentPaymentService idempotentPaymentService,
       GetPaymentService getPaymentService,
       PaymentRequestValidator validator) {
     this.processPaymentService = processPaymentService;
+    this.idempotentPaymentService = idempotentPaymentService;
     this.getPaymentService = getPaymentService;
     this.validator = validator;
   }
@@ -43,11 +50,18 @@ public class PaymentGatewayService {
         .orElseThrow(() -> new EventProcessingException("Invalid ID " + id));
   }
 
-  public PostPaymentResponse processPayment(PostPaymentRequest paymentRequest) {
-    validator.validate(paymentRequest);
+  /**
+   * @param idempotencyKey null if the merchant sent none, and then every request is a new payment
+   */
+  public PostPaymentResponse processPayment(
+      PostPaymentRequest paymentRequest, String idempotencyKey) {
+    validator.validate(paymentRequest, idempotencyKey);
+    CardDetails card = PaymentMapper.toCard(paymentRequest);
+    Money money = PaymentMapper.toMoney(paymentRequest);
     Payment payment =
-        processPaymentService.handle(
-            PaymentMapper.toCard(paymentRequest), PaymentMapper.toMoney(paymentRequest));
+        idempotencyKey == null
+            ? processPaymentService.handle(card, money)
+            : idempotentPaymentService.handle(new IdempotencyKey(idempotencyKey), card, money);
     LOG.info("Payment {} is {}", payment.id().value(), payment.state());
     return switch (payment.state()) {
       case AUTHORIZED, DECLINED -> PaymentMapper.toResponse(payment).orElseThrow();

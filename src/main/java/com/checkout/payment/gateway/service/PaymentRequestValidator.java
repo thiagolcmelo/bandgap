@@ -5,6 +5,7 @@ import com.checkout.payment.gateway.domain.valueobject.CardNumber;
 import com.checkout.payment.gateway.domain.valueobject.Currency;
 import com.checkout.payment.gateway.domain.valueobject.Cvv;
 import com.checkout.payment.gateway.domain.valueobject.ExpiryDate;
+import com.checkout.payment.gateway.domain.valueobject.IdempotencyKey;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.exception.PaymentRejectedException;
 import com.checkout.payment.gateway.model.FieldViolation;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class PaymentRequestValidator {
 
+  private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+
   private final Clock clock;
 
   public PaymentRequestValidator(Clock clock) {
@@ -29,10 +32,14 @@ public class PaymentRequestValidator {
   }
 
   /**
+   * @param idempotencyKey null if the merchant sent none
    * @throws PaymentRejectedException naming each invalid field
    */
-  public void validate(PostPaymentRequest request) {
+  public void validate(PostPaymentRequest request, String idempotencyKey) {
     List<FieldViolation> violations = new ArrayList<>();
+    if (idempotencyKey != null) {
+      check(violations, IDEMPOTENCY_KEY_HEADER, () -> new IdempotencyKey(idempotencyKey));
+    }
     check(violations, "cardNumber", () -> new CardNumber(request.getCardNumber()));
     // A date can only be expired once it is a date, so the second check depends on the first.
     if (check(

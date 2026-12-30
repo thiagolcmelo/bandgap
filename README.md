@@ -35,6 +35,25 @@ Retrieve it, using the `id` from the response:
 curl -i localhost:8090/payment/<id>
 ```
 
+Send the same payment twice with an `Idempotency-Key`. Run this command two times:
+
+```bash
+curl -i localhost:8090/payment -H 'Idempotency-Key: order-1001' -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":100,"cvv":"123"}'
+```
+
+Both answers have the same `id`: the shopper is charged once. Now use that key for another amount,
+and it is refused with `422`:
+
+```bash
+curl -i localhost:8090/payment -H 'Idempotency-Key: order-1001' -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":999,"cvv":"123"}'
+```
+
+The simulator counts the requests it gets, so you can check that repeats never reach the bank:
+
+```bash
+curl -s localhost:2525/imposters/8080 | grep numberOfRequests
+```
+
 The bank simulator decides by the last digit of the card number:
 
 | Card ends in | Response |
@@ -49,6 +68,42 @@ example) may be answering on port 8080. Point the gateway at the simulator over 
 ```bash
 BANK_URL='http://[::1]:8080' ./gradlew bootRun
 ```
+
+## Paying safely more than once
+
+If a merchant loses the answer to a payment, it can't know whether the shopper was charged. With an
+`Idempotency-Key` it can send the request again. One key means one payment, and the bank is asked at
+most once for it. The key is optional: without one, two identical requests are two payments.
+
+| The first request with this key | A repeat gets |
+|---|---|
+| Was authorized or declined | The same `201`, body and `Location` |
+| Has an unknown outcome | The same `504` and `id` |
+| Failed, so nobody was charged | The same `502`. To try again, use a new key |
+| Is still in progress | `409`. Try again shortly |
+| Was for a different payment | `422` |
+| Was rejected, or failed before the bank was asked with a `500` | A fresh attempt, as the key was not used up |
+
+```mermaid
+flowchart TD
+  R[Request with a key] --> V{Valid?}
+  V -->|no| B[400, key not used]
+  V -->|yes| C{Claim the key}
+  C -->|free| S[Save as Pending] --> Bank[Ask the bank] --> O[Save the outcome]
+  C -->|same request| P[Read that payment] --> A[Same answer, or 409 if Pending]
+  C -->|different request| U[422]
+```
+
+Two requests are the same if the card number, expiry date, amount and currency match. We keep an
+HMAC of those, which is a hash that needs a secret, and never the card data itself.
+
+Limits to know about:
+
+- A changed CVV alone isn't noticed, because nothing derived from a CVV may be stored.
+- If the bank answers but we can't save its answer, repeats get `409` until something resolves that
+  payment. Nothing does yet.
+- Keys are shared by all callers until there is authentication.
+- Keys never expire, and a restart forgets them together with the payments.
 
 ## Rejected payments
 
@@ -165,5 +220,5 @@ The template's `controller`, `model`, `service` and `repository` packages are th
 ## Not done yet
 
 - Nothing resolves an `Unknown` payment yet, or one left `Pending` by a crash.
-- There is no idempotency, so retrying a request can charge twice.
-- Payments are held in memory and lost on restart.
+- Without an `Idempotency-Key`, retrying a request can charge twice.
+- Payments and idempotency keys are held in memory and lost on restart.
