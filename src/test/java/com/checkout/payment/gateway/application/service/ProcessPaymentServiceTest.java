@@ -20,7 +20,9 @@ import com.checkout.payment.gateway.domain.valueobject.Cvv;
 import com.checkout.payment.gateway.domain.valueobject.ExpiryDate;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+import com.checkout.payment.gateway.fixtures.Concurrently;
 import com.checkout.payment.gateway.infrastructure.InMemoryPaymentRepository;
+import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -36,6 +38,7 @@ class ProcessPaymentServiceTest {
   private static final String MID_JUNE = "2030-06-15T12:00:00Z";
   private static final ExpiryDate VALID_EXPIRY = new ExpiryDate(4, 2031);
   private static final Money MONEY = new Money(100, Currency.GBP);
+  private static final int MANY_PAYMENTS = 200;
   private static final PaymentId ID = new PaymentId(UUID.randomUUID());
 
   private final InMemoryPaymentRepository payments = new InMemoryPaymentRepository();
@@ -114,6 +117,38 @@ class ProcessPaymentServiceTest {
         .isInstanceOf(InvalidPaymentException.class)
         .hasMessage("Card has expired");
     assertThat(payments.findById(ID)).isEmpty();
+  }
+
+  /** Card numbers can't tell the payments apart once stored, so the amount does. */
+  @Test
+  void givenManyPaymentsAtOnce_whenProcessed_thenEachIsStoredWithItsOwnOutcome() throws Exception {
+    BankOutcome[] outcomes = BankOutcome.values();
+    AcquiringBank bank = (c, m) -> outcomes[(int) (m.amount() % outcomes.length)];
+    Clock clock = Clock.fixed(Instant.parse(MID_JUNE), ZoneOffset.UTC);
+    ProcessPaymentService service =
+        new ProcessPaymentService(bank, payments, new UuidV7PaymentIdGenerator(), clock);
+
+    List<Payment> processed =
+        Concurrently.run(
+            MANY_PAYMENTS, i -> service.handle(card(VALID_EXPIRY), new Money(i + 1, Currency.GBP)));
+
+    assertThat(processed).extracting(Payment::id).doesNotHaveDuplicates();
+    assertThat(processed)
+        .allSatisfy(
+            payment -> {
+              Payment stored = payments.findById(payment.id()).orElseThrow();
+              assertThat(stored.money()).isEqualTo(payment.money());
+              assertThat(stored.state()).isEqualTo(payment.state());
+              assertThat(stored.transitions()).isEqualTo(payment.transitions()).hasSize(1);
+              assertThat(stored.state())
+                  .isEqualTo(
+                      switch (bank.authorize(null, stored.money())) {
+                        case AUTHORIZED -> PaymentState.AUTHORIZED;
+                        case DECLINED -> PaymentState.DECLINED;
+                        case NOT_PROCESSED -> PaymentState.FAILED;
+                        case UNKNOWN -> PaymentState.UNKNOWN;
+                      });
+            });
   }
 
   private ProcessPaymentService serviceAt(String now, AcquiringBank bank) {

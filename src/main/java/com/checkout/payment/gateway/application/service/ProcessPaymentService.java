@@ -31,13 +31,11 @@ public class ProcessPaymentService {
   /** Saved before the bank is asked, so a crash or a timeout can't leave an unrecorded charge. */
   public Payment handle(CardDetails card, Money money) {
     card.expiry().requireNotExpiredAt(YearMonth.now(clock));
-    Payment payment = Payment.pending(ids.next(), card.summary(), money);
-    payments.save(payment);
+    Payment payment = payments.save(Payment.pending(ids.next(), card.summary(), money));
     BankOutcome outcome = bank.authorize(card, money);
     payment.transitionTo(
         stateAfter(outcome), reasonFor(outcome), TransitionActor.PAYMENT_PROCESSING);
-    payments.save(payment);
-    return payment;
+    return payments.save(payment);
   }
 
   private static PaymentState stateAfter(BankOutcome outcome) {

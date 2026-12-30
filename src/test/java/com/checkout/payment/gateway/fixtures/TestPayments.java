@@ -28,9 +28,14 @@ public final class TestPayments {
 
   private TestPayments() {}
 
-  /** A new id each time, and no history. */
+  /** Not saved yet, with a new id each time and no history. */
   public static Payment inState(PaymentState state) {
     return Payment.restore(
-        new PaymentId(UUID.randomUUID()), state, CARD.summary(), MONEY, List.of());
+        new PaymentId(UUID.randomUUID()),
+        state,
+        CARD.summary(),
+        MONEY,
+        List.of(),
+        Payment.NEVER_SAVED);
   }
 }
