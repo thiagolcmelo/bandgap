@@ -1,6 +1,8 @@
 package com.checkout.payment.gateway.exception;
 
+import com.checkout.payment.gateway.application.exception.IdempotencyKeyReusedException;
 import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
+import com.checkout.payment.gateway.application.exception.PaymentInProgressException;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.FieldViolation;
@@ -62,6 +64,17 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
       Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
     String reason = HttpStatus.valueOf(status.value()).getReasonPhrase();
     return super.handleExceptionInternal(ex, new ErrorResponse(reason), headers, status, request);
+  }
+
+  @ExceptionHandler(PaymentInProgressException.class)
+  public ResponseEntity<ErrorResponse> handleInProgress(PaymentInProgressException ex) {
+    return new ResponseEntity<>(new ErrorResponse(ex.getMessage()), HttpStatus.CONFLICT);
+  }
+
+  @ExceptionHandler(IdempotencyKeyReusedException.class)
+  public ResponseEntity<ErrorResponse> handleKeyReused(IdempotencyKeyReusedException ex) {
+    return new ResponseEntity<>(
+        new ErrorResponse(ex.getMessage()), HttpStatus.UNPROCESSABLE_CONTENT);
   }
 
   /** Everything nobody foresaw. The merchant learns nothing about our internals. */
