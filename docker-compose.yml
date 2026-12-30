@@ -12,4 +12,21 @@ services:
       - type: bind
         source: ./imposters
         target: /imposters
-      
+
+  # Ours, and started only on request: docker compose --profile app up -d --wait
+  gateway:
+    profiles: [app]
+    # Downloaded from Docker Hub, or built from this folder if it isn't there.
+    image: thiagolcmelo/bandgap:latest
+    build: .
+    ports:
+      - "8090:8090"
+    environment:
+      BANK_URL: http://bank-simulator:8080
+    # Java refuses host names with an underscore, so the simulator gets another name here.
+    links:
+      - bank_simulator:bank-simulator
+    depends_on:
+      - bank_simulator
+    # Longer than the slowest payment, so that one in progress can finish.
+    stop_grace_period: 35s
