@@ -1,4 +1,4 @@
-package com.checkout.payment.gateway.controller;
+package com.checkout.payment.gateway.fixtures;
 
 import static com.checkout.payment.gateway.fixtures.TestCards.AUTHORIZED_NUMBER;
 import static com.checkout.payment.gateway.fixtures.TestCards.CVV;
@@ -9,9 +9,9 @@ import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
 
 /** A valid payment request that a test changes one field of. */
-final class PaymentRequestJson {
+public final class PaymentRequestJson {
 
-  enum Field {
+  public enum Field {
     CARD_NUMBER("cardNumber", "card_number"),
     EXPIRY_MONTH("expiryMonth", "expiry_month"),
     EXPIRY_YEAR("expiryYear", "expiry_year"),
@@ -27,17 +27,17 @@ final class PaymentRequestJson {
       this.snakeCase = snakeCase;
     }
 
-    String camelCaseName() {
+    public String camelCaseName() {
       return camelCase;
     }
   }
 
-  static final String CURRENCY = "GBP";
-  static final int AMOUNT = 100;
+  public static final String CURRENCY = "GBP";
+  public static final int AMOUNT = 100;
 
   private final Map<Field, Object> values = new LinkedHashMap<>();
 
-  static PaymentRequestJson valid() {
+  public static PaymentRequestJson valid() {
     return new PaymentRequestJson()
         .with(Field.CARD_NUMBER, AUTHORIZED_NUMBER)
         .with(Field.EXPIRY_MONTH, VALID_EXPIRY.getMonthValue())
@@ -47,21 +47,21 @@ final class PaymentRequestJson {
         .with(Field.CVV_CODE, CVV);
   }
 
-  PaymentRequestJson with(Field field, Object value) {
+  public PaymentRequestJson with(Field field, Object value) {
     values.put(field, value);
     return this;
   }
 
-  PaymentRequestJson without(Field field) {
+  public PaymentRequestJson without(Field field) {
     values.remove(field);
     return this;
   }
 
-  String camelCase() {
+  public String camelCase() {
     return json(false);
   }
 
-  String snakeCase() {
+  public String snakeCase() {
     return json(true);
   }
 

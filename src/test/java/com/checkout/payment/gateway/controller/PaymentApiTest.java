@@ -1,7 +1,7 @@
 package com.checkout.payment.gateway.controller;
 
-import static com.checkout.payment.gateway.controller.PaymentRequestJson.AMOUNT;
-import static com.checkout.payment.gateway.controller.PaymentRequestJson.CURRENCY;
+import static com.checkout.payment.gateway.fixtures.PaymentRequestJson.AMOUNT;
+import static com.checkout.payment.gateway.fixtures.PaymentRequestJson.CURRENCY;
 import static com.checkout.payment.gateway.fixtures.TestCards.AUTHORIZED_NUMBER;
 import static com.checkout.payment.gateway.fixtures.TestCards.CVV;
 import static com.checkout.payment.gateway.fixtures.TestCards.LEADING_ZEROS_NUMBER;
@@ -23,12 +23,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.checkout.payment.gateway.controller.PaymentRequestJson.Field;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.checkout.payment.gateway.exception.EventProcessingException;
+import com.checkout.payment.gateway.fixtures.PaymentRequestJson;
+import com.checkout.payment.gateway.fixtures.PaymentRequestJson.Field;
 import com.checkout.payment.gateway.fixtures.TestPayments;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;

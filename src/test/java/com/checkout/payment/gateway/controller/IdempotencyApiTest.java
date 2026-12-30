@@ -1,6 +1,6 @@
 package com.checkout.payment.gateway.controller;
 
-import static com.checkout.payment.gateway.controller.PaymentRequestJson.AMOUNT;
+import static com.checkout.payment.gateway.fixtures.PaymentRequestJson.AMOUNT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Named.named;
@@ -17,8 +17,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
-import com.checkout.payment.gateway.controller.PaymentRequestJson.Field;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
+import com.checkout.payment.gateway.fixtures.PaymentRequestJson;
+import com.checkout.payment.gateway.fixtures.PaymentRequestJson.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
