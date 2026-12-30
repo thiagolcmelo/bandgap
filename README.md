@@ -244,9 +244,10 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 
 ## Known limits
 
-- Nothing resolves an `Unknown` payment yet, or one left `Pending` by a crash.
-- Payments and idempotency keys are held in memory: a restart forgets them, and two instances don't
-  share them.
+- Nothing resolves an `Unknown` payment yet, or one left `Pending` because its outcome couldn't be
+  saved.
+- Payments and idempotency keys are held in memory: a restart or a crash forgets them, even a payment
+  that is at the bank. Two instances don't share them.
 - There is no authentication, so all callers share the same keys.
 - Without an `Idempotency-Key`, retrying a request can charge twice.
 - A repeat with only the CVV changed counts as the same payment.

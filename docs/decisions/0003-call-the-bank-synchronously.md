@@ -11,8 +11,9 @@ answers in one request.
 
 `POST /payment` calls the bank and answers with the outcome. There is no queue in between.
 
-Before the call, the payment is saved as `Pending`. If the gateway dies while waiting, a record is
-left.
+Before the call, the payment is saved as `Pending`, so there is a record even if the answer never
+comes or can't be saved. Surviving a crash of the gateway itself needs a database, because today the
+records are in memory.
 
 ## Consequences
 
