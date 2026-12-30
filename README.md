@@ -223,6 +223,16 @@ The template's `controller`, `model`, `service` and `repository` packages are th
 ./gradlew check
 ```
 
+The acceptance tests say in plain English what the gateway promises. They are the `.feature` files
+in [`src/test/resources/features`](src/test/resources/features), and they run against the whole
+application over HTTP, with a pretend bank. `check` includes them. To run only them:
+
+```bash
+./gradlew test --tests '*AcceptanceTest'
+```
+
+A readable report is then in `build/reports/acceptance-tests.html`.
+
 ## Not done yet
 
 - Nothing resolves an `Unknown` payment yet, or one left `Pending` by a crash.
