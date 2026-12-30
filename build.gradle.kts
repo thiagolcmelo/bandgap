@@ -26,6 +26,11 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation(libs.archunit)
     testImplementation(libs.wiremock)
+    testImplementation(platform(libs.cucumber.bom))
+    testImplementation("io.cucumber:cucumber-java")
+    testImplementation("io.cucumber:cucumber-spring")
+    testImplementation("org.junit.platform:junit-platform-suite")
+    testRuntimeOnly("io.cucumber:cucumber-junit-platform-engine")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
