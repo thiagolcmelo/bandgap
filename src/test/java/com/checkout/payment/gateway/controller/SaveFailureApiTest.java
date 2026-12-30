@@ -4,8 +4,11 @@ import static com.checkout.payment.gateway.fixtures.TestCards.AUTHORIZED_NUMBER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -17,6 +20,7 @@ import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.jayway.jsonpath.JsonPath;
 import java.util.UUID;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -28,6 +32,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -70,6 +75,22 @@ class SaveFailureApiTest {
         .contains(PaymentState.PENDING);
     assertThat(output)
         .contains("ERROR", "Payment " + id, outcome.name(), SAVE_FAILURE.getClass().getName())
+        .doesNotContain(AUTHORIZED_NUMBER);
+  }
+
+  @Test
+  void givenThePendingPaymentCannotBeSaved_whenPaying_thenTheBankIsNotAskedAndNoDetailLeaks(
+      CapturedOutput output) throws Exception {
+    doThrow(SAVE_FAILURE).when(payments).save(any());
+
+    pay()
+        .andExpect(status().isInternalServerError())
+        .andExpect(
+            content().json("{\"message\":\"Something went wrong\"}", JsonCompareMode.STRICT));
+
+    verifyNoInteractions(bank);
+    assertThat(output)
+        .contains("ERROR", "Unexpected error", SAVE_FAILURE.getClass().getName())
         .doesNotContain(AUTHORIZED_NUMBER);
   }
 

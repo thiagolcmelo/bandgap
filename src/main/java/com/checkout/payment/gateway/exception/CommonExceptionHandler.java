@@ -10,14 +10,22 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+/**
+ * Turns every exception into a JSON answer with a message. The base class knows Spring's own
+ * exceptions, such as a wrong method or media type, and which status each one gets.
+ */
 @ControllerAdvice
-public class CommonExceptionHandler {
+public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final Logger LOG = LoggerFactory.getLogger(CommonExceptionHandler.class);
 
@@ -29,24 +37,42 @@ public class CommonExceptionHandler {
   }
 
   @ExceptionHandler(InvalidPaymentException.class)
-  public ResponseEntity<RejectedPaymentResponse> handleInvalidPayment(InvalidPaymentException ex) {
+  public ResponseEntity<Object> handleInvalidPayment(InvalidPaymentException ex) {
     return rejected(ex.getMessage(), List.of());
   }
 
   @ExceptionHandler(PaymentRejectedException.class)
-  public ResponseEntity<RejectedPaymentResponse> handleRejected(PaymentRejectedException ex) {
+  public ResponseEntity<Object> handleRejected(PaymentRejectedException ex) {
     return rejected(ex.getMessage(), ex.violations());
   }
 
   /** The parser's own message is neither returned nor logged: it can quote the request. */
-  @ExceptionHandler(HttpMessageNotReadableException.class)
-  public ResponseEntity<RejectedPaymentResponse> handleUnreadable(
-      HttpMessageNotReadableException ex) {
+  @Override
+  protected ResponseEntity<Object> handleHttpMessageNotReadable(
+      HttpMessageNotReadableException ex,
+      HttpHeaders headers,
+      HttpStatusCode status,
+      WebRequest request) {
     return rejected("The request body could not be read", List.of());
   }
 
-  private static ResponseEntity<RejectedPaymentResponse> rejected(
-      String message, List<FieldViolation> violations) {
+  /** Spring's own exceptions keep their status and headers. Only the body is ours. */
+  @Override
+  protected ResponseEntity<Object> handleExceptionInternal(
+      Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+    String reason = HttpStatus.valueOf(status.value()).getReasonPhrase();
+    return super.handleExceptionInternal(ex, new ErrorResponse(reason), headers, status, request);
+  }
+
+  /** Everything nobody foresaw. The merchant learns nothing about our internals. */
+  @ExceptionHandler(Exception.class)
+  public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
+    LOG.error("Unexpected error", RedactedException.of(ex));
+    return new ResponseEntity<>(
+        new ErrorResponse("Something went wrong"), HttpStatus.INTERNAL_SERVER_ERROR);
+  }
+
+  private static ResponseEntity<Object> rejected(String message, List<FieldViolation> violations) {
     LOG.info(
         "Payment rejected, fields {}", violations.stream().map(FieldViolation::field).toList());
     return new ResponseEntity<>(

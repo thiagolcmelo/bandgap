@@ -51,11 +51,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 @SpringBootTest
@@ -191,6 +193,32 @@ class PaymentApiTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.message").value("Page not found"))
         .andExpect(jsonPath("$.status").doesNotExist());
+  }
+
+  @ParameterizedTest
+  @MethodSource("requestsSpringRefuses")
+  void givenARequestSpringRefuses_whenSent_thenItKeepsItsStatusInOurErrorShape(
+      MockHttpServletRequestBuilder request, HttpStatus expected) throws Exception {
+    mvc.perform(request)
+        .andExpect(status().is(expected.value()))
+        .andExpect(jsonPath("$.message").value(expected.getReasonPhrase()))
+        .andExpect(jsonPath("$.length()").value(1));
+  }
+
+  static Stream<Arguments> requestsSpringRefuses() {
+    return Stream.of(
+        arguments(
+            named("wrong method", MockMvcRequestBuilders.delete(PAYMENT_PATH)),
+            HttpStatus.METHOD_NOT_ALLOWED),
+        arguments(
+            named(
+                "wrong media type",
+                MockMvcRequestBuilders.post(PAYMENT_PATH)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .content("pay")),
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+        arguments(named("unknown path", get("/nothing-here")), HttpStatus.NOT_FOUND),
+        arguments(named("id that isn't a UUID", get(PAYMENT_PATH + "/1")), HttpStatus.BAD_REQUEST));
   }
 
   @ParameterizedTest
