@@ -5,6 +5,7 @@ import static com.checkout.payment.gateway.fixtures.TestCards.CVV;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
@@ -13,6 +14,7 @@ import com.checkout.payment.gateway.domain.aggregate.StateTransition;
 import com.checkout.payment.gateway.domain.aggregate.TransitionActor;
 import com.checkout.payment.gateway.domain.aggregate.TransitionReason;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
+import com.checkout.payment.gateway.domain.exception.StalePaymentException;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.CardNumber;
 import com.checkout.payment.gateway.domain.valueobject.Currency;
@@ -20,7 +22,9 @@ import com.checkout.payment.gateway.domain.valueobject.Cvv;
 import com.checkout.payment.gateway.domain.valueobject.ExpiryDate;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+import com.checkout.payment.gateway.fixtures.Concurrently;
 import com.checkout.payment.gateway.infrastructure.InMemoryPaymentRepository;
+import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -30,12 +34,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ProcessPaymentServiceTest {
 
   private static final String MID_JUNE = "2030-06-15T12:00:00Z";
   private static final ExpiryDate VALID_EXPIRY = new ExpiryDate(4, 2031);
   private static final Money MONEY = new Money(100, Currency.GBP);
+  private static final int MANY_PAYMENTS = 200;
   private static final PaymentId ID = new PaymentId(UUID.randomUUID());
 
   private final InMemoryPaymentRepository payments = new InMemoryPaymentRepository();
@@ -114,6 +120,77 @@ class ProcessPaymentServiceTest {
         .isInstanceOf(InvalidPaymentException.class)
         .hasMessage("Card has expired");
     assertThat(payments.findById(ID)).isEmpty();
+  }
+
+  @Test
+  void givenThePendingPaymentCannotBeSaved_whenProcessed_thenTheBankIsNotAsked() {
+    AcquiringBank untouched =
+        (c, m) -> {
+          throw new AssertionError("The bank must not be asked");
+        };
+    // The id is taken, so saving a new payment under it is refused.
+    payments.save(Payment.pending(ID, card(VALID_EXPIRY).summary(), MONEY));
+
+    assertThatThrownBy(() -> serviceAt(MID_JUNE, untouched).handle(card(VALID_EXPIRY), MONEY))
+        .isInstanceOf(StalePaymentException.class);
+  }
+
+  @ParameterizedTest
+  @EnumSource(BankOutcome.class)
+  void givenSomeoneElseSavedMeanwhile_whenTheBankAnswers_thenTheirChangeIsKeptAndTheOutcomeReported(
+      BankOutcome outcome) {
+    AcquiringBank bank =
+        (c, m) -> {
+          Payment theirs = payments.findById(ID).orElseThrow();
+          theirs.transitionTo(
+              PaymentState.UNKNOWN,
+              TransitionReason.BANK_OUTCOME_UNKNOWN,
+              TransitionActor.PAYMENT_PROCESSING);
+          payments.save(theirs);
+          return outcome;
+        };
+
+    assertThatThrownBy(() -> serviceAt(MID_JUNE, bank).handle(card(VALID_EXPIRY), MONEY))
+        .isInstanceOfSatisfying(
+            OutcomeNotSavedException.class,
+            e -> {
+              assertThat(e.paymentId()).isEqualTo(ID);
+              assertThat(e.outcome()).isEqualTo(outcome);
+            })
+        .hasCauseInstanceOf(StalePaymentException.class);
+    assertThat(payments.findById(ID)).map(Payment::state).contains(PaymentState.UNKNOWN);
+  }
+
+  /** Card numbers can't tell the payments apart once stored, so the amount does. */
+  @Test
+  void givenManyPaymentsAtOnce_whenProcessed_thenEachIsStoredWithItsOwnOutcome() throws Exception {
+    BankOutcome[] outcomes = BankOutcome.values();
+    AcquiringBank bank = (c, m) -> outcomes[(int) (m.amount() % outcomes.length)];
+    Clock clock = Clock.fixed(Instant.parse(MID_JUNE), ZoneOffset.UTC);
+    ProcessPaymentService service =
+        new ProcessPaymentService(bank, payments, new UuidV7PaymentIdGenerator(), clock);
+
+    List<Payment> processed =
+        Concurrently.run(
+            MANY_PAYMENTS, i -> service.handle(card(VALID_EXPIRY), new Money(i + 1, Currency.GBP)));
+
+    assertThat(processed).extracting(Payment::id).doesNotHaveDuplicates();
+    assertThat(processed)
+        .allSatisfy(
+            payment -> {
+              Payment stored = payments.findById(payment.id()).orElseThrow();
+              assertThat(stored.money()).isEqualTo(payment.money());
+              assertThat(stored.state()).isEqualTo(payment.state());
+              assertThat(stored.transitions()).isEqualTo(payment.transitions()).hasSize(1);
+              assertThat(stored.state())
+                  .isEqualTo(
+                      switch (bank.authorize(null, stored.money())) {
+                        case AUTHORIZED -> PaymentState.AUTHORIZED;
+                        case DECLINED -> PaymentState.DECLINED;
+                        case NOT_PROCESSED -> PaymentState.FAILED;
+                        case UNKNOWN -> PaymentState.UNKNOWN;
+                      });
+            });
   }
 
   private ProcessPaymentService serviceAt(String now, AcquiringBank bank) {

@@ -83,7 +83,12 @@ The question is always whether the shopper could have been charged:
 ```
 
 A payment is saved as `Pending` before the bank is asked, so an unclear answer still leaves a
-record. The gateway never retries the bank by itself.
+record. If the bank answers but we can't save its answer, the merchant gets the same `504` and the
+record stays `Pending`.
+
+The gateway tries again only when it never reached the bank, because then nothing was sent. It
+pauses for 200 ms (`bank.retry-pause`) and retries once. A refused connection still fails quickly,
+but an address that never answers takes about 4 seconds: two connection timeouts of 2 seconds each.
 
 `Pending`, `Failed` and `Unknown` are internal: `GET /payment/{id}` returns `404` for them.
 
@@ -103,6 +108,19 @@ stateDiagram-v2
 ```
 
 Any other move is refused. Each move is kept with its reason and the part of the system that made it.
+
+## Two writers, one payment
+
+Each payment carries the version it was read at, and a save is refused if a newer one is already
+stored. So when two threads change the same payment, exactly one wins and no history is lost. In
+memory the check and the write are one `ConcurrentHashMap.compute`. In a database it will be
+`UPDATE ... WHERE id = ? AND version = ?`. The tests in `PaymentRepositoryContract` apply to both.
+
+## Other errors
+
+Every error has a `message`. A wrong method, media type or path keeps its usual status (`405`,
+`415`, `404`), and anything unexpected is a `500` with `Something went wrong`. The log then has the
+stack trace without the exception messages, because those can quote a card number.
 
 ## The contract
 

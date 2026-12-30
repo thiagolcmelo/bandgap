@@ -73,6 +73,7 @@ public final class PaymentMapper {
             "%04d".formatted(response.getCardNumberLastFour()),
             new ExpiryDate(response.getExpiryMonth(), response.getExpiryYear())),
         new Money(response.getAmount(), Currency.fromCode(response.getCurrency())),
-        List.of());
+        List.of(),
+        Payment.NEVER_SAVED);
   }
 }

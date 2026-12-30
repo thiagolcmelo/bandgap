@@ -15,10 +15,14 @@ import java.util.Objects;
  */
 public final class Payment {
 
+  /** The version of a payment that isn't stored yet. Its first save makes it 1. */
+  public static final long NEVER_SAVED = 0;
+
   private final PaymentId id;
   private final CardSummary card;
   private final Money money;
   private final List<StateTransition> transitions;
+  private final long version;
   private PaymentState state;
 
   private Payment(
@@ -26,17 +30,19 @@ public final class Payment {
       PaymentState state,
       CardSummary card,
       Money money,
-      List<StateTransition> transitions) {
+      List<StateTransition> transitions,
+      long version) {
     this.id = Objects.requireNonNull(id, "id");
     this.state = Objects.requireNonNull(state, "state");
     this.card = Objects.requireNonNull(card, "card");
     this.money = Objects.requireNonNull(money, "money");
     this.transitions = new ArrayList<>(transitions);
+    this.version = version;
   }
 
   /** A new payment, which the bank has not been asked about yet. */
   public static Payment pending(PaymentId id, CardSummary card, Money money) {
-    return new Payment(id, PaymentState.PENDING, card, money, List.of());
+    return new Payment(id, PaymentState.PENDING, card, money, List.of(), NEVER_SAVED);
   }
 
   /** Rebuilds a payment that was stored. For repositories, not for changing state. */
@@ -45,8 +51,9 @@ public final class Payment {
       PaymentState state,
       CardSummary card,
       Money money,
-      List<StateTransition> transitions) {
-    return new Payment(id, state, card, money, transitions);
+      List<StateTransition> transitions,
+      long version) {
+    return new Payment(id, state, card, money, transitions, version);
   }
 
   public void transitionTo(PaymentState next, TransitionReason reason, TransitionActor actor) {
@@ -71,6 +78,11 @@ public final class Payment {
 
   public Money money() {
     return money;
+  }
+
+  /** How many times it had been saved when it was read. A save is refused if that has changed. */
+  public long version() {
+    return version;
   }
 
   /** Every change of state so far, oldest first. */
