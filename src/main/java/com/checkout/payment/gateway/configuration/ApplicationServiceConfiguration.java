@@ -2,8 +2,8 @@ package com.checkout.payment.gateway.configuration;
 
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.IdempotencyStore;
+import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
-import com.checkout.payment.gateway.application.port.RequestFingerprinter;
 import com.checkout.payment.gateway.application.service.GetPaymentService;
 import com.checkout.payment.gateway.application.service.IdempotentPaymentService;
 import com.checkout.payment.gateway.application.service.ProcessPaymentService;
@@ -37,7 +37,7 @@ public class ApplicationServiceConfiguration {
   public IdempotentPaymentService idempotentPaymentService(
       ProcessPaymentService processPayment,
       IdempotencyStore store,
-      RequestFingerprinter fingerprinter,
+      PaymentDetailsFingerprinter fingerprinter,
       PaymentRepository payments,
       PaymentIdGenerator ids) {
     return new IdempotentPaymentService(processPayment, store, fingerprinter, payments, ids);

@@ -4,8 +4,8 @@ import com.checkout.payment.gateway.application.exception.IdempotencyKeyReusedEx
 import com.checkout.payment.gateway.application.exception.PaymentInProgressException;
 import com.checkout.payment.gateway.application.port.IdempotencyClaim;
 import com.checkout.payment.gateway.application.port.IdempotencyStore;
+import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
-import com.checkout.payment.gateway.application.port.RequestFingerprinter;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
@@ -19,14 +19,14 @@ public class IdempotentPaymentService {
 
   private final ProcessPaymentService processPayment;
   private final IdempotencyStore store;
-  private final RequestFingerprinter fingerprinter;
+  private final PaymentDetailsFingerprinter fingerprinter;
   private final PaymentRepository payments;
   private final PaymentIdGenerator ids;
 
   public IdempotentPaymentService(
       ProcessPaymentService processPayment,
       IdempotencyStore store,
-      RequestFingerprinter fingerprinter,
+      PaymentDetailsFingerprinter fingerprinter,
       PaymentRepository payments,
       PaymentIdGenerator ids) {
     this.processPayment = processPayment;
@@ -45,8 +45,8 @@ public class IdempotentPaymentService {
     return switch (claim.outcome()) {
       case CLAIMED ->
           processPayment.askBank(openOrRelease(key, claim.paymentId(), card, money), card, money);
-      case TAKEN_BY_SAME_REQUEST -> outcomeOf(claim.paymentId());
-      case TAKEN_BY_DIFFERENT_REQUEST -> throw new IdempotencyKeyReusedException();
+      case TAKEN_WITH_SAME_DETAILS -> outcomeOf(claim.paymentId());
+      case TAKEN_WITH_DIFFERENT_DETAILS -> throw new IdempotencyKeyReusedException();
     };
   }
 

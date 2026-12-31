@@ -1,8 +1,8 @@
 package com.checkout.payment.gateway.configuration;
 
 import com.checkout.payment.gateway.application.port.IdempotencyStore;
-import com.checkout.payment.gateway.application.port.RequestFingerprinter;
-import com.checkout.payment.gateway.infrastructure.HmacRequestFingerprinter;
+import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprinter;
+import com.checkout.payment.gateway.infrastructure.HmacPaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.infrastructure.InMemoryIdempotencyStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,7 +18,7 @@ public class IdempotencyConfiguration {
 
   /** The keys live in memory, so a new secret at each start is enough and needs no setup. */
   @Bean
-  public RequestFingerprinter requestFingerprinter() {
-    return HmacRequestFingerprinter.withRandomSecret();
+  public PaymentDetailsFingerprinter requestFingerprinter() {
+    return HmacPaymentDetailsFingerprinter.withRandomSecret();
   }
 }

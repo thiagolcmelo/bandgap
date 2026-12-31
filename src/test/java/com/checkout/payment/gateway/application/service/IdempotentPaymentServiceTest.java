@@ -11,8 +11,8 @@ import com.checkout.payment.gateway.application.exception.PaymentInProgressExcep
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.application.port.IdempotencyStore;
+import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
-import com.checkout.payment.gateway.application.port.RequestFingerprinter;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
@@ -20,7 +20,7 @@ import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.IdempotencyKey;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
-import com.checkout.payment.gateway.infrastructure.HmacRequestFingerprinter;
+import com.checkout.payment.gateway.infrastructure.HmacPaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.infrastructure.InMemoryIdempotencyStore;
 import com.checkout.payment.gateway.infrastructure.InMemoryPaymentRepository;
 import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
@@ -41,7 +41,8 @@ class IdempotentPaymentServiceTest {
 
   private final UnreliablePayments payments = new UnreliablePayments();
   private final IdempotencyStore store = new InMemoryIdempotencyStore();
-  private final RequestFingerprinter fingerprinter = HmacRequestFingerprinter.withRandomSecret();
+  private final PaymentDetailsFingerprinter fingerprinter =
+      HmacPaymentDetailsFingerprinter.withRandomSecret();
   private final PaymentIdGenerator ids = new UuidV7PaymentIdGenerator();
   private final CountingBank bank = new CountingBank();
 
