@@ -15,8 +15,9 @@ public abstract class IdempotencyStoreContract {
 
   private static final int COMPETING_THREADS = 32;
   private static final int REPETITIONS = 20;
-  private static final RequestFingerprint REQUEST = new RequestFingerprint("request");
-  private static final RequestFingerprint OTHER_REQUEST = new RequestFingerprint("other request");
+  private static final PaymentDetailsFingerprint REQUEST = new PaymentDetailsFingerprint("request");
+  private static final PaymentDetailsFingerprint OTHER_REQUEST =
+      new PaymentDetailsFingerprint("other request");
 
   private final IdempotencyKey key = new IdempotencyKey(UUID.randomUUID().toString());
   private final PaymentId owner = newPaymentId();
@@ -34,7 +35,7 @@ public abstract class IdempotencyStoreContract {
     store().claim(key, REQUEST, owner);
 
     assertThat(store().claim(key, REQUEST, newPaymentId()))
-        .isEqualTo(new IdempotencyClaim(ClaimOutcome.TAKEN_BY_SAME_REQUEST, owner));
+        .isEqualTo(new IdempotencyClaim(ClaimOutcome.TAKEN_WITH_SAME_DETAILS, owner));
   }
 
   @Test
@@ -42,7 +43,7 @@ public abstract class IdempotencyStoreContract {
     store().claim(key, REQUEST, owner);
 
     assertThat(store().claim(key, OTHER_REQUEST, newPaymentId()).outcome())
-        .isEqualTo(ClaimOutcome.TAKEN_BY_DIFFERENT_REQUEST);
+        .isEqualTo(ClaimOutcome.TAKEN_WITH_DIFFERENT_DETAILS);
   }
 
   @Test
@@ -71,7 +72,7 @@ public abstract class IdempotencyStoreContract {
     store().release(key, newPaymentId());
 
     assertThat(store().claim(key, REQUEST, newPaymentId()))
-        .isEqualTo(new IdempotencyClaim(ClaimOutcome.TAKEN_BY_SAME_REQUEST, owner));
+        .isEqualTo(new IdempotencyClaim(ClaimOutcome.TAKEN_WITH_SAME_DETAILS, owner));
   }
 
   @RepeatedTest(REPETITIONS)

@@ -5,7 +5,7 @@ import static com.checkout.payment.gateway.fixtures.TestCards.CVV;
 import static com.checkout.payment.gateway.fixtures.TestCards.UNANSWERED_NUMBER;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.checkout.payment.gateway.application.port.RequestFingerprint;
+import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprint;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.CardNumber;
 import com.checkout.payment.gateway.domain.valueobject.Currency;
@@ -16,12 +16,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-class HmacRequestFingerprinterTest {
+class HmacPaymentDetailsFingerprinterTest {
 
   private static final String OTHER_CVV = "123";
 
-  private final HmacRequestFingerprinter fingerprinter =
-      HmacRequestFingerprinter.withRandomSecret();
+  private final HmacPaymentDetailsFingerprinter fingerprinter =
+      HmacPaymentDetailsFingerprinter.withRandomSecret();
 
   @ParameterizedTest
   @CsvSource({CVV, OTHER_CVV})
@@ -55,7 +55,7 @@ class HmacRequestFingerprinterTest {
     CardDetails card = card(AUTHORIZED_NUMBER, 1, 2030, CVV);
     Money money = new Money(100, Currency.GBP);
 
-    assertThat(HmacRequestFingerprinter.withRandomSecret().fingerprint(card, money))
+    assertThat(HmacPaymentDetailsFingerprinter.withRandomSecret().fingerprint(card, money))
         .isNotEqualTo(fingerprinter.fingerprint(card, money));
   }
 
@@ -64,11 +64,11 @@ class HmacRequestFingerprinterTest {
     assertThat(original().toString()).doesNotContain(original().value());
   }
 
-  private RequestFingerprint original() {
+  private PaymentDetailsFingerprint original() {
     return fingerprint(AUTHORIZED_NUMBER, 1, 2030, CVV, 100, Currency.GBP);
   }
 
-  private RequestFingerprint fingerprint(
+  private PaymentDetailsFingerprint fingerprint(
       String number, int month, int year, String cvv, long amount, Currency currency) {
     return fingerprinter.fingerprint(card(number, month, year, cvv), new Money(amount, currency));
   }

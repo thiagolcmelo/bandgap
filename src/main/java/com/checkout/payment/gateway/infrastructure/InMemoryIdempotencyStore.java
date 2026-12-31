@@ -3,7 +3,7 @@ package com.checkout.payment.gateway.infrastructure;
 import com.checkout.payment.gateway.application.port.ClaimOutcome;
 import com.checkout.payment.gateway.application.port.IdempotencyClaim;
 import com.checkout.payment.gateway.application.port.IdempotencyStore;
-import com.checkout.payment.gateway.application.port.RequestFingerprint;
+import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprint;
 import com.checkout.payment.gateway.domain.valueobject.IdempotencyKey;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import java.util.Map;
@@ -19,15 +19,15 @@ public class InMemoryIdempotencyStore implements IdempotencyStore {
 
   @Override
   public IdempotencyClaim claim(
-      IdempotencyKey key, RequestFingerprint fingerprint, PaymentId paymentId) {
+      IdempotencyKey key, PaymentDetailsFingerprint fingerprint, PaymentId paymentId) {
     Entry existing = entries.putIfAbsent(key, new Entry(fingerprint, paymentId));
     if (existing == null) {
       return new IdempotencyClaim(ClaimOutcome.CLAIMED, paymentId);
     }
     ClaimOutcome outcome =
         existing.fingerprint().equals(fingerprint)
-            ? ClaimOutcome.TAKEN_BY_SAME_REQUEST
-            : ClaimOutcome.TAKEN_BY_DIFFERENT_REQUEST;
+            ? ClaimOutcome.TAKEN_WITH_SAME_DETAILS
+            : ClaimOutcome.TAKEN_WITH_DIFFERENT_DETAILS;
     return new IdempotencyClaim(outcome, existing.paymentId());
   }
 
@@ -36,5 +36,5 @@ public class InMemoryIdempotencyStore implements IdempotencyStore {
     entries.computeIfPresent(key, (k, entry) -> entry.paymentId().equals(paymentId) ? null : entry);
   }
 
-  private record Entry(RequestFingerprint fingerprint, PaymentId paymentId) {}
+  private record Entry(PaymentDetailsFingerprint fingerprint, PaymentId paymentId) {}
 }

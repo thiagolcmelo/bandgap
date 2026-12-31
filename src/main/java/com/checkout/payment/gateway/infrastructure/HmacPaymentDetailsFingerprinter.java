@@ -1,7 +1,7 @@
 package com.checkout.payment.gateway.infrastructure;
 
-import com.checkout.payment.gateway.application.port.RequestFingerprint;
-import com.checkout.payment.gateway.application.port.RequestFingerprinter;
+import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprint;
+import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec;
  * An HMAC is a hash that needs a secret. There are few enough card numbers to try them all against
  * a plain hash, but not without the secret.
  */
-public class HmacRequestFingerprinter implements RequestFingerprinter {
+public class HmacPaymentDetailsFingerprinter implements PaymentDetailsFingerprinter {
 
   private static final String ALGORITHM = "HmacSHA256";
   private static final int SECRET_BYTES = 32;
@@ -26,19 +26,19 @@ public class HmacRequestFingerprinter implements RequestFingerprinter {
 
   private final SecretKey secret;
 
-  public HmacRequestFingerprinter(SecretKey secret) {
+  public HmacPaymentDetailsFingerprinter(SecretKey secret) {
     this.secret = secret;
   }
 
   /** Good for as long as the fingerprints are kept in memory. Stored ones need a fixed secret. */
-  public static HmacRequestFingerprinter withRandomSecret() {
+  public static HmacPaymentDetailsFingerprinter withRandomSecret() {
     byte[] bytes = new byte[SECRET_BYTES];
     new SecureRandom().nextBytes(bytes);
-    return new HmacRequestFingerprinter(new SecretKeySpec(bytes, ALGORITHM));
+    return new HmacPaymentDetailsFingerprinter(new SecretKeySpec(bytes, ALGORITHM));
   }
 
   @Override
-  public RequestFingerprint fingerprint(CardDetails card, Money money) {
+  public PaymentDetailsFingerprint fingerprint(CardDetails card, Money money) {
     String request =
         String.join(
             SEPARATOR,
@@ -47,7 +47,7 @@ public class HmacRequestFingerprinter implements RequestFingerprinter {
             Integer.toString(card.expiry().year()),
             Long.toString(money.amount()),
             money.currency().name());
-    return new RequestFingerprint(HexFormat.of().formatHex(hmac(request)));
+    return new PaymentDetailsFingerprint(HexFormat.of().formatHex(hmac(request)));
   }
 
   private byte[] hmac(String text) {
