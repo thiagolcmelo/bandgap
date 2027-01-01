@@ -1,11 +1,15 @@
 package com.checkout.payment.gateway.infrastructure;
 
+import static com.checkout.payment.gateway.infrastructure.jooq.Tables.PAYMENTS;
+import static com.checkout.payment.gateway.infrastructure.jooq.Tables.PAYMENT_TRANSITIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.jooq.Field;
+import org.jooq.Table;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -51,6 +55,14 @@ class PaymentTablesTest {
             "created_at");
   }
 
+  /** jOOQ reads the SQL files without a database, so this compares its classes with a real one. */
+  @Test
+  void generatedClassesHaveTheSameColumnsAsPostgres() {
+    assertThat(fieldsOf(PAYMENTS)).containsExactlyInAnyOrderElementsOf(columnsOf("payments"));
+    assertThat(fieldsOf(PAYMENT_TRANSITIONS))
+        .containsExactlyInAnyOrderElementsOf(columnsOf("payment_transitions"));
+  }
+
   @Test
   void transitionsCannotShareAPosition() {
     UUID payment = savePayment();
@@ -63,6 +75,10 @@ class PaymentTablesTest {
   void transitionNeedsItsPayment() {
     assertThatThrownBy(() -> saveTransition(UUID.randomUUID(), 0))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  private static List<String> fieldsOf(Table<?> table) {
+    return table.fieldStream().map(Field::getName).toList();
   }
 
   private static List<String> columnsOf(String table) {

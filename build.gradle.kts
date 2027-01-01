@@ -4,6 +4,7 @@ plugins {
     java
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spotless)
+    alias(libs.plugins.jooq.codegen)
 }
 
 group = "com.checkout"
@@ -21,11 +22,13 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.springframework.boot:spring-boot-starter-jooq")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
     implementation(libs.springdoc.ui)
     implementation(libs.java.uuid.generator)
+    jooqCodegen(libs.jooq.meta.extensions)
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
@@ -41,8 +44,48 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// Spring Boot would choose a jOOQ that needs Java 21.
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jooq") useVersion(libs.versions.jooq.get())
+    }
+}
+
+// Generates a class for each table from the migrations, so no database is needed to build.
+jooq {
+    configuration {
+        generator {
+            database {
+                name = "org.jooq.meta.extensions.ddl.DDLDatabase"
+                properties {
+                    property {
+                        key = "scripts"
+                        value = "src/main/resources/db/migration/*.sql"
+                    }
+                    property {
+                        key = "sort"
+                        value = "flyway"
+                    }
+                    property {
+                        key = "defaultNameCase"
+                        value = "lower"
+                    }
+                }
+            }
+            target {
+                packageName = "com.checkout.payment.gateway.infrastructure.jooq"
+            }
+        }
+    }
+}
+
+sourceSets.main {
+    java.srcDir(tasks.named("jooqCodegen"))
+}
+
 spotless {
     java {
+        targetExclude("build/**")
         googleJavaFormat(libs.versions.google.java.format.get())
         removeUnusedImports()
     }
