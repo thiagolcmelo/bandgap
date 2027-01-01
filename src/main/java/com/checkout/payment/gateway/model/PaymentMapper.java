@@ -42,8 +42,8 @@ public final class PaymentMapper {
     return switch (state) {
       case AUTHORIZED -> Optional.of(PaymentStatus.AUTHORIZED);
       case DECLINED -> Optional.of(PaymentStatus.DECLINED);
-      case UNKNOWN -> Optional.of(PaymentStatus.UNKNOWN);
-      case PENDING, FAILED -> Optional.empty();
+      case PENDING, UNKNOWN -> Optional.of(PaymentStatus.UNKNOWN);
+      case FAILED -> Optional.empty();
     };
   }
 

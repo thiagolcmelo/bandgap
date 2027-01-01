@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -77,6 +78,13 @@ class SaveFailureApiTest {
     assertThat(output)
         .contains("ERROR", "Payment " + id, outcome.name(), SAVE_FAILURE.getClass().getName())
         .doesNotContain(AUTHORIZED_NUMBER);
+
+    mvc.perform(get(PAYMENT_PATH + "/" + id))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.message")
+                .value("The payment outcome is unknown and the card may have been charged"))
+        .andExpect(jsonPath("$.id").value(id));
   }
 
   @Test
