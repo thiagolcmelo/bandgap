@@ -89,6 +89,14 @@ public class ShopSteps {
     remember(shop.lookUp(answer.paymentId()));
   }
 
+  @When("the shop pays twice with reference {string}")
+  public void payTwiceWithReference(String reference) throws Exception {
+    Money amount = money("10", "USD");
+    String paymentReference = scenario + reference;
+    remember(shop.pay(paymentOf(amount), paymentReference));
+    remember(shop.pay(paymentOf(amount), paymentReference));
+  }
+
   @Then("the payment is authorized")
   public void authorized() {
     assertPaid("Authorized");
@@ -152,6 +160,11 @@ public class ShopSteps {
 
   @Then("it is the same payment as before")
   public void samePayment() {
+    assertThat(answer).as("the answer to the repeated payment").isEqualTo(before);
+  }
+
+  @Then("it gets the same answer as before")
+  public void sameAnswer() {
     assertThat(answer).as("the answer to the repeated payment").isEqualTo(before);
   }
 
