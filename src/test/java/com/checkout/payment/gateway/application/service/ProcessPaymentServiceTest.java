@@ -56,7 +56,7 @@ class ProcessPaymentServiceTest {
     "NOT_PROCESSED, FAILED, BANK_DID_NOT_PROCESS",
     "UNKNOWN, UNKNOWN, BANK_OUTCOME_UNKNOWN",
   })
-  void savesThePaymentWithItsStateAndHistory(
+  void bankOutcomeIsSavedWithItsHistory(
       BankOutcome outcome, PaymentState expected, TransitionReason reason) {
     serviceAt(MID_JUNE, (c, m) -> outcome).handle(card(VALID_EXPIRY), MONEY);
 
@@ -75,7 +75,7 @@ class ProcessPaymentServiceTest {
   }
 
   @Test
-  void savesThePaymentAsPendingBeforeAskingTheBank() {
+  void paymentIsSavedAsPendingBeforeTheBankIsAsked() {
     List<PaymentState> savedWhenAsked = new ArrayList<>();
     AcquiringBank bank =
         (c, m) -> {
@@ -96,7 +96,7 @@ class ProcessPaymentServiceTest {
     "2030-06-15T12:00:00Z, 1, 2031", // earlier month, later year
     "2030-12-31T23:59:59Z, 1, 2031", // across the year boundary
   })
-  void acceptsACardUntilTheEndOfItsExpiryMonth(String now, int month, int year) {
+  void cardIsValidUntilTheEndOfItsExpiryMonth(String now, int month, int year) {
     Payment payment =
         serviceAt(now, (c, m) -> BankOutcome.AUTHORIZED)
             .handle(card(new ExpiryDate(month, year)), MONEY);
@@ -111,7 +111,7 @@ class ProcessPaymentServiceTest {
     "2030-06-15T12:00:00Z, 12, 2029", // later month, earlier year
     "2031-01-01T00:00:00Z, 12, 2030", // across the year boundary
   })
-  void refusesAnExpiredCardWithoutAskingTheBank(String now, int month, int year) {
+  void expiredCardIsRefusedWithoutAskingTheBank(String now, int month, int year) {
     AcquiringBank untouched =
         (c, m) -> {
           throw new AssertionError("The bank must not be asked");
@@ -125,7 +125,7 @@ class ProcessPaymentServiceTest {
   }
 
   @Test
-  void doesNotAskTheBankWhenThePendingPaymentCannotBeSaved() {
+  void bankIsNotAskedIfThePaymentCannotBeSavedFirst() {
     AcquiringBank untouched =
         (c, m) -> {
           throw new AssertionError("The bank must not be asked");
@@ -139,7 +139,7 @@ class ProcessPaymentServiceTest {
 
   @ParameterizedTest
   @EnumSource(BankOutcome.class)
-  void keepsTheOtherChangeWhenSavingConflicts(BankOutcome outcome) {
+  void changeSavedDuringTheBankCallIsNotOverwritten(BankOutcome outcome) {
     AcquiringBank bank =
         (c, m) -> {
           Payment theirs = payments.findById(ID).orElseThrow();
@@ -165,7 +165,7 @@ class ProcessPaymentServiceTest {
 
   /** Card numbers can't tell the payments apart once stored, so the amount does. */
   @Test
-  void storesEachConcurrentPaymentWithItsOwnOutcome() throws Exception {
+  void simultaneousPaymentsKeepTheirOwnOutcomes() throws Exception {
     BankOutcome[] outcomes = BankOutcome.values();
     AcquiringBank bank = (c, m) -> outcomes[(int) (m.amount() % outcomes.length)];
     Clock clock = Clock.fixed(Instant.parse(MID_JUNE), ZoneOffset.UTC);
@@ -198,7 +198,7 @@ class ProcessPaymentServiceTest {
 
   /** A failure with the bank client results in a payment with UNKNOWN state. */
   @Test
-  void marksThePaymentUnknownWhenTheBankClientThrows() {
+  void outcomeIsUnknownIfTheBankClientThrows() {
     RuntimeException bug = new IllegalStateException("a bug in the bank client");
     AcquiringBank bank =
         (card, money) -> {
@@ -221,7 +221,7 @@ class ProcessPaymentServiceTest {
     "NOT_PROCESSED, FAILED",
     "UNKNOWN, UNKNOWN",
   })
-  void reportsTheFinalStateOnce(BankOutcome outcome, PaymentState expected) {
+  void finalStateIsReportedOnce(BankOutcome outcome, PaymentState expected) {
     serviceAt(MID_JUNE, (c, m) -> outcome).handle(card(VALID_EXPIRY), MONEY);
 
     assertThat(reported).containsExactly(expected);

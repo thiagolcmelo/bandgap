@@ -63,7 +63,7 @@ class SimulatorBankClientTest {
 
   @ParameterizedTest
   @CsvSource({"true, AUTHORIZED", "false, DECLINED"})
-  void returnsTheBanksDecision(boolean authorized, BankOutcome expected) {
+  void bankDecisionIsReturned(boolean authorized, BankOutcome expected) {
     assertThat(outcomeWhen(okJson("{\"authorized\":" + authorized + "}"))).isEqualTo(expected);
   }
 
@@ -83,7 +83,7 @@ class SimulatorBankClientTest {
     "302, UNKNOWN",
     "204, UNKNOWN",
   })
-  void treatsOnly4xxAnd503AsNotProcessed(int status, BankOutcome expected) {
+  void only4xxAnd503MeanNotProcessed(int status, BankOutcome expected) {
     assertThat(outcomeWhen(aResponse().withStatus(status))).isEqualTo(expected);
 
     BANK.verify(1, postRequestedFor(urlEqualTo(BANK_PATH)));
@@ -91,7 +91,7 @@ class SimulatorBankClientTest {
 
   @ParameterizedTest
   @MethodSource("unreadableReplies")
-  void returnsUnknownWithoutRetryingAnUnreadableReply(ResponseDefinitionBuilder reply) {
+  void unreadableReplyIsUnknownAndNotRetried(ResponseDefinitionBuilder reply) {
     assertThat(outcomeWhen(reply)).isEqualTo(BankOutcome.UNKNOWN);
 
     BANK.verify(1, postRequestedFor(urlEqualTo(BANK_PATH)));
@@ -111,7 +111,7 @@ class SimulatorBankClientTest {
 
   @ParameterizedTest
   @EnumSource(Fault.class)
-  void returnsUnknownWithoutRetryingABrokenConnection(Fault fault) {
+  void brokenConnectionIsUnknownAndNotRetried(Fault fault) {
     assertThat(outcomeWhen(aResponse().withFault(fault))).isEqualTo(BankOutcome.UNKNOWN);
 
     BANK.verify(1, postRequestedFor(urlEqualTo(BANK_PATH)));
@@ -119,7 +119,7 @@ class SimulatorBankClientTest {
 
   @ParameterizedTest
   @MethodSource("slowReplies")
-  void returnsUnknownWithoutRetryingALateAnswer(ResponseDefinitionBuilder reply) {
+  void lateAnswerIsUnknownAndNotRetried(ResponseDefinitionBuilder reply) {
     assertThat(outcomeWhen(reply)).isEqualTo(BankOutcome.UNKNOWN);
 
     BANK.verify(1, postRequestedFor(urlEqualTo(BANK_PATH)));
@@ -134,7 +134,7 @@ class SimulatorBankClientTest {
   }
 
   @Test
-  void returnsNotProcessedWhenNobodyIsListening() throws IOException {
+  void closedPortMeansNotProcessed() throws IOException {
     int closedPort;
     try (ServerSocket socket = new ServerSocket(0)) {
       closedPort = socket.getLocalPort();
@@ -152,7 +152,7 @@ class SimulatorBankClientTest {
     "503, , NOT_PROCESSED",
     "500, , UNKNOWN",
   })
-  void retriesOnceWhenTheFirstConnectionFails(
+  void secondAttemptDecidesIfTheFirstCannotConnect(
       int status, Boolean authorized, BankOutcome expected) {
     BANK.stubFor(
         post(BANK_PATH)
@@ -168,7 +168,7 @@ class SimulatorBankClientTest {
   /** Simulated, because a connection that hangs can't be produced reliably on every machine. */
   @ParameterizedTest
   @MethodSource("failuresToConnect")
-  void returnsNotProcessedAfterTwoFailedConnections(IOException failure) {
+  void failureToConnectIsTriedTwiceThenNotProcessed(IOException failure) {
     UnreliableNetwork network = new UnreliableNetwork(ALWAYS, failure);
 
     assertThat(bankOver(network).authorize(CARD, MONEY)).isEqualTo(BankOutcome.NOT_PROCESSED);
@@ -182,7 +182,7 @@ class SimulatorBankClientTest {
 
   @ParameterizedTest
   @MethodSource("otherNetworkFailures")
-  void doesNotRetryOtherNetworkFailures(IOException failure) {
+  void otherNetworkFailuresAreNotRetried(IOException failure) {
     UnreliableNetwork network = new UnreliableNetwork(ALWAYS, failure);
 
     assertThat(bankOver(network).authorize(CARD, MONEY)).isEqualTo(BankOutcome.UNKNOWN);
@@ -199,7 +199,7 @@ class SimulatorBankClientTest {
   }
 
   @Test
-  void stopsRetryingWhenInterrupted() {
+  void interruptedThreadDoesNotRetryAndStaysInterrupted() {
     UnreliableNetwork network = new UnreliableNetwork(ALWAYS, new ConnectException());
     network.interruptCallerOnFailure();
 
@@ -213,7 +213,7 @@ class SimulatorBankClientTest {
 
   @ParameterizedTest
   @CsvSource({"400", "500", "200"})
-  void neverLogsACardQuotedByTheBank(int status, CapturedOutput output) {
+  void cardQuotedByTheBankIsNotLogged(int status, CapturedOutput output) {
     outcomeWhen(aResponse().withStatus(status).withBody("bad card " + AUTHORIZED_NUMBER));
 
     assertThat(output).contains("The bank call failed").doesNotContain(AUTHORIZED_NUMBER);

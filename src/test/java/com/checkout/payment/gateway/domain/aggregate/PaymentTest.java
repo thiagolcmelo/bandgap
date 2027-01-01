@@ -24,7 +24,7 @@ class PaymentTest {
   private static final TransitionActor ACTOR = TransitionActor.PAYMENT_PROCESSING;
 
   @Test
-  void startsPendingWithNoHistory() {
+  void newPaymentIsPendingWithNoHistory() {
     Payment payment = Payment.pending(new PaymentId(UUID.randomUUID()), CARD.summary(), MONEY);
 
     assertThat(payment.state()).isEqualTo(PaymentState.PENDING);
@@ -40,7 +40,7 @@ class PaymentTest {
     "DECLINED, ''",
     "FAILED, ''",
   })
-  void allowsOnlyTheListedStateChanges(PaymentState from, String allowed) {
+  void eachStateAllowsOnlyItsListedMoves(PaymentState from, String allowed) {
     assertThat(PaymentState.values())
         .filteredOn(from::canMoveTo)
         .extracting(PaymentState::name)
@@ -50,7 +50,7 @@ class PaymentTest {
 
   @ParameterizedTest
   @MethodSource("everyMove")
-  void recordsAllowedMovesAndRefusesTheRest(PaymentState from, PaymentState to) {
+  void moveIsEitherRecordedOrRefusedWithoutATrace(PaymentState from, PaymentState to) {
     Payment payment = TestPayments.inState(from);
 
     if (from.canMoveTo(to)) {
@@ -73,7 +73,7 @@ class PaymentTest {
   }
 
   @Test
-  void keepsTheWholeHistoryInOrder() {
+  void historyIsKeptInOrder() {
     Payment payment = TestPayments.inState(PaymentState.PENDING);
 
     payment.transitionTo(PaymentState.UNKNOWN, TransitionReason.BANK_OUTCOME_UNKNOWN, ACTOR);
@@ -94,7 +94,7 @@ class PaymentTest {
   }
 
   @Test
-  void comparesPaymentsByIdOnly() {
+  void paymentsWithTheSameIdAreEqual() {
     PaymentId id = new PaymentId(UUID.randomUUID());
     Payment pending = Payment.pending(id, CARD.summary(), MONEY);
     Payment settled = Payment.pending(id, CARD.summary(), MONEY);

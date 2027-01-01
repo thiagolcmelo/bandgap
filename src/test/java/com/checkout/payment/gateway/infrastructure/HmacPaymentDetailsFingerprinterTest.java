@@ -25,7 +25,7 @@ class HmacPaymentDetailsFingerprinterTest {
 
   @ParameterizedTest
   @CsvSource({CVV, OTHER_CVV})
-  void matchesTheSamePaymentWhateverTheCvv(String cvv) {
+  void fingerprintIgnoresTheCvv(String cvv) {
     assertThat(fingerprint(AUTHORIZED_NUMBER, 1, 2030, cvv, 100, Currency.GBP))
         .isEqualTo(original());
   }
@@ -38,20 +38,20 @@ class HmacPaymentDetailsFingerprinterTest {
     AUTHORIZED_NUMBER + ", 1, 2030, 101, GBP",
     AUTHORIZED_NUMBER + ", 1, 2030, 100, USD",
   })
-  void differsWhenAnyOtherFieldChanges(
+  void anyOtherFieldChangesTheFingerprint(
       String number, int month, int year, long amount, Currency currency) {
     assertThat(fingerprint(number, month, year, CVV, amount, currency)).isNotEqualTo(original());
   }
 
   /** Without a separator, month 1 of 12030 and month 11 of 2030 would both read "112030". */
   @Test
-  void differsWhenDigitsMoveBetweenFields() {
+  void digitsMovedBetweenFieldsChangeTheFingerprint() {
     assertThat(fingerprint(AUTHORIZED_NUMBER, 1, 12030, CVV, 100, Currency.GBP))
         .isNotEqualTo(fingerprint(AUTHORIZED_NUMBER, 11, 2030, CVV, 100, Currency.GBP));
   }
 
   @Test
-  void differsWithAnotherSecret() {
+  void anotherSecretChangesTheFingerprint() {
     CardDetails card = card(AUTHORIZED_NUMBER, 1, 2030, CVV);
     Money money = new Money(100, Currency.GBP);
 
@@ -60,7 +60,7 @@ class HmacPaymentDetailsFingerprinterTest {
   }
 
   @Test
-  void neverPrintsTheFingerprint() {
+  void fingerprintIsNeverPrinted() {
     assertThat(original().toString()).doesNotContain(original().value());
   }
 

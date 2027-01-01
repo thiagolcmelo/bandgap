@@ -70,8 +70,7 @@ class IdempotencyApiTest {
     "UNKNOWN, 504",
     "NOT_PROCESSED, 502",
   })
-  void repeatsTheFirstAnswerWithoutAskingTheBankAgain(BankOutcome outcome, int expectedStatus)
-      throws Exception {
+  void repeatGetsAnIdenticalAnswer(BankOutcome outcome, int expectedStatus) throws Exception {
     when(bank.authorize(any(), any())).thenReturn(outcome);
 
     MockHttpServletResponse first = pay(key, VALID).andReturn().getResponse();
@@ -86,7 +85,7 @@ class IdempotencyApiTest {
   }
 
   @Test
-  void returns409ForARepeatAnd422ForAnotherPaymentWhileAtTheBank() throws Exception {
+  void keyInUseGives409ToARepeatAnd422ToAnotherPayment() throws Exception {
     List<MockHttpServletResponse> meanwhile = new ArrayList<>();
     when(bank.authorize(any(), any()))
         .thenAnswer(
@@ -107,7 +106,7 @@ class IdempotencyApiTest {
   }
 
   @Test
-  void returns422WhenTheKeyWasUsedForAnotherPayment() throws Exception {
+  void reusingAKeyForAnotherPaymentGives422() throws Exception {
     bankAuthorizes();
     pay(key, VALID).andExpect(status().isCreated());
 
@@ -120,7 +119,7 @@ class IdempotencyApiTest {
 
   @ParameterizedTest
   @MethodSource("sameRequestWrittenDifferently")
-  void recognisesARepeatWrittenDifferently(String body) throws Exception {
+  void sameRequestWrittenDifferentlyIsARepeat(String body) throws Exception {
     bankAuthorizes();
     String first = pay(key, VALID).andReturn().getResponse().getContentAsString();
 
@@ -142,7 +141,7 @@ class IdempotencyApiTest {
   }
 
   @Test
-  void makesTwoPaymentsWithoutAKey() throws Exception {
+  void withoutAKeyEveryRequestIsANewPayment() throws Exception {
     bankAuthorizes();
 
     String first = pay(null, VALID).andReturn().getResponse().getContentAsString();
@@ -153,7 +152,7 @@ class IdempotencyApiTest {
   }
 
   @Test
-  void allowsTheSameKeyAfterARejectedRequest() throws Exception {
+  void rejectedRequestDoesNotUseUpItsKey() throws Exception {
     bankAuthorizes();
     pay(key, PaymentRequestJson.valid().with(Field.AMOUNT, 0).camelCase())
         .andExpect(status().isBadRequest());
@@ -162,7 +161,7 @@ class IdempotencyApiTest {
   }
 
   @Test
-  void allowsTheSameKeyWhenThePendingPaymentWasNotSaved() throws Exception {
+  void repeatIsPaidIfTheFirstNeverReachedTheBank() throws Exception {
     bankAuthorizes();
     doThrow(new IllegalStateException("could not save"))
         .doCallRealMethod()
@@ -175,7 +174,7 @@ class IdempotencyApiTest {
   }
 
   @Test
-  void returns409WhenTheOutcomeWasNotSaved() throws Exception {
+  void repeatGives409IfTheOutcomeCouldNotBeSaved() throws Exception {
     bankAuthorizes();
     doCallRealMethod()
         .doThrow(new IllegalStateException("could not save"))
@@ -191,7 +190,7 @@ class IdempotencyApiTest {
 
   @ParameterizedTest
   @MethodSource("invalidKeys")
-  void rejectsAnInvalidKeyByHeaderName(String invalid) throws Exception {
+  void invalidKeyIsRejectedByHeaderName(String invalid) throws Exception {
     pay(invalid, VALID)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.status").value("Rejected"))
@@ -209,7 +208,7 @@ class IdempotencyApiTest {
   }
 
   @Test
-  void reportsAnInvalidKeyAndFieldTogether() throws Exception {
+  void invalidKeyAndFieldAreReportedTogether() throws Exception {
     pay("", PaymentRequestJson.valid().with(Field.AMOUNT, 0).camelCase())
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[*].field").value(contains(KEY_HEADER, "amount")));

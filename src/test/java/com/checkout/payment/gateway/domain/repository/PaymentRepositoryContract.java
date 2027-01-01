@@ -26,12 +26,12 @@ public abstract class PaymentRepositoryContract {
   protected abstract PaymentRepository payments();
 
   @Test
-  void findsNothingForAnUnknownId() {
+  void missingPaymentIsNotFound() {
     assertThat(payments().findById(newPayment().id())).isEmpty();
   }
 
   @Test
-  void readsBackEverythingAboutASavedPayment() {
+  void savedPaymentCanBeReadInFull() {
     Payment payment = newPayment();
     authorize(payment);
 
@@ -46,7 +46,7 @@ public abstract class PaymentRepositoryContract {
   }
 
   @Test
-  void storesAChangeOnlyOnceSaved() {
+  void changeIsStoredOnlyWhenSaved() {
     Payment payment = payments().save(newPayment());
 
     authorize(payment);
@@ -57,7 +57,7 @@ public abstract class PaymentRepositoryContract {
   }
 
   @Test
-  void acceptsEachSaveOfTheReturnedPayment() {
+  void eachSaveReturnsThePaymentForTheNextOne() {
     Payment first = payments().save(newPayment());
     Payment second = payments().save(first);
     Payment third = payments().save(second);
@@ -68,7 +68,7 @@ public abstract class PaymentRepositoryContract {
   }
 
   @Test
-  void refusesANewPaymentWithAnExistingId() {
+  void sameIdCannotBeSavedAsNewTwice() {
     Payment payment = newPayment();
     payments().save(payment);
 
@@ -76,7 +76,7 @@ public abstract class PaymentRepositoryContract {
   }
 
   @Test
-  void refusesTheSecondSaveWhenTwoReadersChangeOnePayment() {
+  void secondSaveOfTheSameVersionIsRefused() {
     Payment saved = payments().save(newPayment());
     Payment first = stored(saved);
     Payment second = stored(saved);
@@ -93,7 +93,7 @@ public abstract class PaymentRepositoryContract {
   }
 
   @RepeatedTest(REPETITIONS)
-  void acceptsOnlyOneOfManyConcurrentChanges() throws Exception {
+  void onlyOneOfManyThreadsSavesTheSameVersion() throws Exception {
     Payment saved = payments().save(newPayment());
 
     List<Payment> copies = Stream.generate(() -> stored(saved)).limit(COMPETING_THREADS).toList();
@@ -114,7 +114,7 @@ public abstract class PaymentRepositoryContract {
   }
 
   @RepeatedTest(REPETITIONS)
-  void acceptsOnlyOneOfManyConcurrentInserts() throws Exception {
+  void onlyOneOfManyThreadsSavesANewId() throws Exception {
     Payment payment = newPayment();
 
     List<Optional<Payment>> winners = Concurrently.run(COMPETING_THREADS, i -> trySave(payment));

@@ -83,7 +83,7 @@ class PaymentApiTest {
   @Autowired private PaymentRepository payments;
 
   @Test
-  void createsAPaymentThatCanBeRetrieved() throws Exception {
+  void authorizedPaymentIsCreatedAndCanBeRetrieved() throws Exception {
     bankAnswers(true);
 
     String body =
@@ -123,7 +123,7 @@ class PaymentApiTest {
   }
 
   @Test
-  void returnsTheLastFourDigitsAsANumber() throws Exception {
+  void lastFourDigitsAreReturnedAsANumber() throws Exception {
     bankAnswers(false);
 
     pay(PaymentRequestJson.valid().with(Field.CARD_NUMBER, LEADING_ZEROS_NUMBER).camelCase())
@@ -133,14 +133,14 @@ class PaymentApiTest {
   }
 
   @Test
-  void acceptsSnakeCaseNames() throws Exception {
+  void snakeCaseNamesAreAccepted() throws Exception {
     bankAnswers(true);
 
     pay(PaymentRequestJson.valid().snakeCase()).andExpect(status().isCreated());
   }
 
   @Test
-  void returns502WhenTheBankIsUnavailable() throws Exception {
+  void unavailableBankGives502() throws Exception {
     BANK.stubFor(post(BANK_PATH).willReturn(aResponse().withStatus(503)));
 
     pay(PaymentRequestJson.valid().with(Field.CARD_NUMBER, UNANSWERED_NUMBER).camelCase())
@@ -149,7 +149,7 @@ class PaymentApiTest {
   }
 
   @Test
-  void warnsTheMerchantAndKeepsThePaymentWhenTheConnectionBreaks() throws Exception {
+  void brokenConnectionGivesAWarningAndKeepsThePayment() throws Exception {
     BANK.stubFor(post(BANK_PATH).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
 
     String body =
@@ -183,7 +183,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @EnumSource(names = {"AUTHORIZED", "DECLINED"})
-  void omitsTheMessageWhenTheOutcomeIsClear(PaymentState state) throws Exception {
+  void clearOutcomeHasNoMessage(PaymentState state) throws Exception {
     Payment payment = TestPayments.inState(state);
     payments.save(payment);
 
@@ -194,7 +194,7 @@ class PaymentApiTest {
   }
 
   @Test
-  void logsAnUnknownIdWithoutAStackTrace(CapturedOutput output) throws Exception {
+  void unknownIdGives404AndIsLoggedWithoutAStackTrace(CapturedOutput output) throws Exception {
     UUID id = UUID.randomUUID();
 
     mvc.perform(get(PAYMENT_PATH + "/" + id)).andExpect(status().isNotFound());
@@ -206,7 +206,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @EnumSource(names = {"FAILED"})
-  void returns404ForAFailedPayment(PaymentState state) throws Exception {
+  void failedPaymentGives404(PaymentState state) throws Exception {
     Payment payment = TestPayments.inState(state);
     payments.save(payment);
 
@@ -218,7 +218,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("requestsSpringRefuses")
-  void usesOurErrorShapeWhenSpringRefusesARequest(
+  void requestRefusedBySpringKeepsItsStatusInOurErrorShape(
       MockHttpServletRequestBuilder request, HttpStatus expected) throws Exception {
     mvc.perform(request)
         .andExpect(status().is(expected.value()))
@@ -244,7 +244,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("invalidRequests")
-  void rejectsInvalidFieldsByNameWithoutAskingTheBank(
+  void invalidFieldIsRejectedByNameWithoutAskingTheBank(
       PaymentRequestJson invalid, List<String> expectedFields) throws Exception {
     pay(invalid.camelCase())
         .andExpect(status().isBadRequest())
@@ -293,7 +293,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("unreadableBodies")
-  void rejectsAnUnreadableBodyWithoutQuotingIt(String body) throws Exception {
+  void unreadableBodyIsRejectedWithoutQuotingIt(String body) throws Exception {
     pay(body)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.status").value("Rejected"))
@@ -317,7 +317,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("numbersSentForText")
-  void acceptsTextFieldsSentAsNumbers(Field field, Object value) throws Exception {
+  void textFieldSentAsANumberIsAccepted(Field field, Object value) throws Exception {
     bankAnswers(true);
 
     pay(PaymentRequestJson.valid().with(field, value).camelCase()).andExpect(status().isCreated());

@@ -65,7 +65,7 @@ class IdempotentPaymentServiceTest {
     "NOT_PROCESSED, FAILED",
     "UNKNOWN,       UNKNOWN"
   })
-  void returnsTheFirstOutcomeWithoutAskingTheBankAgain(
+  void repeatReturnsTheFirstOutcomeWithoutAskingTheBank(
       BankOutcome outcome, PaymentState expectedState) {
     bank.answers = () -> outcome;
     Payment first = service.handle(KEY, CARD, MONEY);
@@ -79,7 +79,7 @@ class IdempotentPaymentServiceTest {
   }
 
   @Test
-  void refusesRepeatsWhileThePaymentIsAtTheBank() {
+  void keyIsInProgressWhileThePaymentIsAtTheBank() {
     List<Throwable> repeats = new ArrayList<>();
     bank.answers =
         () -> {
@@ -98,7 +98,7 @@ class IdempotentPaymentServiceTest {
   }
 
   @Test
-  void reportsInProgressBeforeThePaymentIsSaved() {
+  void keyIsInProgressBeforeItsPaymentIsSaved() {
     store.claim(KEY, fingerprinter.fingerprint(CARD, MONEY), ids.next());
 
     assertThatThrownBy(() -> service.handle(KEY, CARD, MONEY))
@@ -108,7 +108,7 @@ class IdempotentPaymentServiceTest {
 
   @ParameterizedTest
   @EnumSource(BankOutcome.class)
-  void refusesAKeyAlreadyUsedForAnotherPayment(BankOutcome outcome) {
+  void keyCannotBeReusedForAnotherPayment(BankOutcome outcome) {
     bank.answers = () -> outcome;
     service.handle(KEY, CARD, MONEY);
 
@@ -118,7 +118,7 @@ class IdempotentPaymentServiceTest {
   }
 
   @Test
-  void freesTheKeyWhenThePendingPaymentCannotBeSaved() {
+  void keyIsFreedIfTheBankWasNotAsked() {
     payments.failOnSave = 1;
     assertThatThrownBy(() -> service.handle(KEY, CARD, MONEY)).isSameAs(UnreliablePayments.FAILURE);
     assertThat(bank.calls).isZero();
@@ -128,7 +128,7 @@ class IdempotentPaymentServiceTest {
   }
 
   @Test
-  void keepsTheKeyWhenTheOutcomeCannotBeSaved() {
+  void keyIsKeptIfTheOutcomeCannotBeSaved() {
     payments.failOnSave = 2;
     assertThatThrownBy(() -> service.handle(KEY, CARD, MONEY))
         .isInstanceOf(OutcomeNotSavedException.class);
@@ -140,7 +140,7 @@ class IdempotentPaymentServiceTest {
 
   /** The port promises never to throw. If an adapter breaks that, the shopper may be charged. */
   @Test
-  void keepsTheKeyWhenTheBankClientThrows() {
+  void keyIsKeptIfTheBankClientThrows() {
     bank.answers =
         () -> {
           throw new IllegalStateException("a bug in the adapter");

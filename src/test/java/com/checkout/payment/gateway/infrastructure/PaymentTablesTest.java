@@ -37,7 +37,7 @@ class PaymentTablesTest {
 
   /** A new column must be added here too, so nobody stores more about a card by accident. */
   @Test
-  void storesOnlyTheLastFourDigitsAndExpiryOfTheCard() {
+  void onlyTheLastFourDigitsAndExpiryAreStoredAboutACard() {
     assertThat(columnsOf("payments"))
         .containsExactlyInAnyOrder(
             "id",
@@ -52,7 +52,7 @@ class PaymentTablesTest {
   }
 
   @Test
-  void refusesTwoTransitionsInTheSamePosition() {
+  void transitionsCannotShareAPosition() {
     UUID payment = savePayment();
     saveTransition(payment, 0);
 
@@ -60,7 +60,7 @@ class PaymentTablesTest {
   }
 
   @Test
-  void refusesATransitionWithoutAPayment() {
+  void transitionNeedsItsPayment() {
     assertThatThrownBy(() -> saveTransition(UUID.randomUUID(), 0))
         .isInstanceOf(DataIntegrityViolationException.class);
   }

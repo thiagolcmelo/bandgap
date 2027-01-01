@@ -25,13 +25,13 @@ public abstract class IdempotencyStoreContract {
   protected abstract IdempotencyStore store();
 
   @Test
-  void claimsAFreeKey() {
+  void firstClaimGetsTheKey() {
     assertThat(store().claim(key, REQUEST, owner))
         .isEqualTo(new IdempotencyClaim(ClaimOutcome.CLAIMED, owner));
   }
 
   @Test
-  void returnsTheOwnersPaymentWhenTheSameRequestClaimsATakenKey() {
+  void repeatGetsTheFirstPaymentsId() {
     store().claim(key, REQUEST, owner);
 
     assertThat(store().claim(key, REQUEST, newPaymentId()))
@@ -39,7 +39,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @Test
-  void reportsDifferentDetailsWhenAnotherRequestClaimsATakenKey() {
+  void takenKeyIsReportedToADifferentPayment() {
     store().claim(key, REQUEST, owner);
 
     assertThat(store().claim(key, OTHER_REQUEST, newPaymentId()).outcome())
@@ -47,7 +47,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @Test
-  void keepsKeysIndependent() {
+  void keysAreIndependent() {
     store().claim(key, REQUEST, owner);
     IdempotencyKey anotherKey = new IdempotencyKey(UUID.randomUUID().toString());
 
@@ -56,7 +56,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @Test
-  void freesTheKeyWhenItsOwnerReleasesIt() {
+  void releasedKeyCanBeClaimedAgain() {
     store().claim(key, REQUEST, owner);
 
     store().release(key, owner);
@@ -66,7 +66,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @Test
-  void keepsTheKeyWhenSomeoneElseReleasesIt() {
+  void onlyTheOwnerCanReleaseAKey() {
     store().claim(key, REQUEST, owner);
 
     store().release(key, newPaymentId());
@@ -76,7 +76,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @RepeatedTest(REPETITIONS)
-  void letsOnlyOneThreadClaimAKey() throws Exception {
+  void onlyOneOfManyThreadsGetsTheKey() throws Exception {
     List<IdempotencyClaim> claims =
         Concurrently.run(COMPETING_THREADS, i -> store().claim(key, REQUEST, newPaymentId()));
 

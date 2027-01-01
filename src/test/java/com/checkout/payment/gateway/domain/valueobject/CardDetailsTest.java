@@ -16,12 +16,12 @@ class CardDetailsTest {
           new Cvv(CVV));
 
   @Test
-  void neverPrintsTheCardNumberOrCvv() {
+  void numberAndCvvAreNeverPrinted() {
     assertThat(card.toString()).doesNotContain(LEADING_ZEROS_NUMBER, CVV);
   }
 
   @Test
-  void keepsLeadingZerosInTheLastFourDigits() {
+  void lastFourDigitsKeepTheirLeadingZeros() {
     assertThat(card.summary().lastFour()).isEqualTo("0012");
   }
 }
