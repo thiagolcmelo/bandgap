@@ -1,5 +1,6 @@
 package com.checkout.payment.gateway.application.service;
 
+import com.checkout.payment.gateway.application.exception.AcquiringBankAuthorizeException;
 import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
@@ -48,10 +49,14 @@ public class ProcessPaymentService {
 
   /** From here on the shopper may be charged, whatever happens. */
   Payment askBank(Payment payment, CardDetails card, Money money) {
-    BankOutcome outcome = bank.authorize(card, money);
-    payment.transitionTo(
-        stateAfter(outcome), reasonFor(outcome), TransitionActor.PAYMENT_PROCESSING);
-    return saveOutcome(payment, outcome);
+    BankOutcome outcome;
+    try {
+      outcome = bank.authorize(card, money);
+    } catch (RuntimeException e) {
+      recordOutcome(payment, BankOutcome.UNKNOWN);
+      throw new AcquiringBankAuthorizeException(payment.id(), e);
+    }
+    return recordOutcome(payment, outcome);
   }
 
   /**
@@ -81,5 +86,11 @@ public class ProcessPaymentService {
       case NOT_PROCESSED -> TransitionReason.BANK_DID_NOT_PROCESS;
       case UNKNOWN -> TransitionReason.BANK_OUTCOME_UNKNOWN;
     };
+  }
+
+  private Payment recordOutcome(Payment payment, BankOutcome outcome) {
+    payment.transitionTo(
+        stateAfter(outcome), reasonFor(outcome), TransitionActor.PAYMENT_PROCESSING);
+    return saveOutcome(payment, outcome);
   }
 }
