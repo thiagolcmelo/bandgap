@@ -11,13 +11,13 @@ class MoneyTest {
 
   @ParameterizedTest
   @ValueSource(longs = {1, 1050, Long.MAX_VALUE})
-  void givenAPositiveAmount_whenCreated_thenItIsAccepted(long amount) {
+  void acceptsAPositiveAmount(long amount) {
     assertThat(new Money(amount, Currency.GBP).amount()).isEqualTo(amount);
   }
 
   @ParameterizedTest
   @ValueSource(longs = {0, -1, Long.MIN_VALUE})
-  void givenNoMoney_whenCreated_thenItIsRefused(long amount) {
+  void refusesZeroAndNegativeAmounts(long amount) {
     assertThatThrownBy(() -> new Money(amount, Currency.GBP))
         .isInstanceOf(InvalidPaymentException.class);
   }

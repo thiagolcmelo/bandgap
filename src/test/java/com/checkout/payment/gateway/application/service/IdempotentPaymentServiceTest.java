@@ -65,7 +65,7 @@ class IdempotentPaymentServiceTest {
     "NOT_PROCESSED, FAILED",
     "UNKNOWN,       UNKNOWN"
   })
-  void givenAProcessedPayment_whenRepeated_thenItsOutcomeIsReturnedWithoutAskingTheBank(
+  void returnsTheFirstOutcomeWithoutAskingTheBankAgain(
       BankOutcome outcome, PaymentState expectedState) {
     bank.answers = () -> outcome;
     Payment first = service.handle(KEY, CARD, MONEY);
@@ -79,7 +79,7 @@ class IdempotentPaymentServiceTest {
   }
 
   @Test
-  void givenThePaymentIsAtTheBank_whenRepeated_thenItIsInProgressAndADifferentOneIsRefused() {
+  void refusesRepeatsWhileThePaymentIsAtTheBank() {
     List<Throwable> repeats = new ArrayList<>();
     bank.answers =
         () -> {
@@ -98,7 +98,7 @@ class IdempotentPaymentServiceTest {
   }
 
   @Test
-  void givenAKeyClaimedButNoPaymentSavedYet_whenRepeated_thenItIsInProgress() {
+  void reportsInProgressBeforeThePaymentIsSaved() {
     store.claim(KEY, fingerprinter.fingerprint(CARD, MONEY), ids.next());
 
     assertThatThrownBy(() -> service.handle(KEY, CARD, MONEY))
@@ -108,8 +108,7 @@ class IdempotentPaymentServiceTest {
 
   @ParameterizedTest
   @EnumSource(BankOutcome.class)
-  void givenAFinishedPayment_whenTheKeyIsUsedForAnother_thenItIsRefusedWhateverTheState(
-      BankOutcome outcome) {
+  void refusesAKeyAlreadyUsedForAnotherPayment(BankOutcome outcome) {
     bank.answers = () -> outcome;
     service.handle(KEY, CARD, MONEY);
 
@@ -119,7 +118,7 @@ class IdempotentPaymentServiceTest {
   }
 
   @Test
-  void givenThePendingPaymentCouldNotBeSaved_whenRepeated_thenTheKeyWorksAgain() {
+  void freesTheKeyWhenThePendingPaymentCannotBeSaved() {
     payments.failOnSave = 1;
     assertThatThrownBy(() -> service.handle(KEY, CARD, MONEY)).isSameAs(UnreliablePayments.FAILURE);
     assertThat(bank.calls).isZero();
@@ -129,7 +128,7 @@ class IdempotentPaymentServiceTest {
   }
 
   @Test
-  void givenTheOutcomeCouldNotBeSaved_whenRepeated_thenItStaysInProgressAndTheKeyIsKept() {
+  void keepsTheKeyWhenTheOutcomeCannotBeSaved() {
     payments.failOnSave = 2;
     assertThatThrownBy(() -> service.handle(KEY, CARD, MONEY))
         .isInstanceOf(OutcomeNotSavedException.class);
@@ -141,7 +140,7 @@ class IdempotentPaymentServiceTest {
 
   /** The port promises never to throw. If an adapter breaks that, the shopper may be charged. */
   @Test
-  void givenTheBankCallBlowsUp_whenRepeated_thenTheKeyIsKept() {
+  void keepsTheKeyWhenTheBankClientThrows() {
     bank.answers =
         () -> {
           throw new IllegalStateException("a bug in the adapter");

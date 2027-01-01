@@ -40,8 +40,7 @@ class BankExceptionApiTest {
   @MockitoBean private AcquiringBank bank;
 
   @Test
-  void givenTheBankClientThrows_whenPaying_thenTheMerchantIsWarnedAndCanLookItUp(
-      CapturedOutput output) throws Exception {
+  void warnsTheMerchantWhenTheBankClientThrows(CapturedOutput output) throws Exception {
     when(bank.authorize(any(), any())).thenThrow(BUG);
 
     // Assert that a merchant gets the expected 504

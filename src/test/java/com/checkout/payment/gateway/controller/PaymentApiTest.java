@@ -83,8 +83,7 @@ class PaymentApiTest {
   @Autowired private PaymentRepository payments;
 
   @Test
-  void givenTheBankAuthorizes_whenPaying_thenThePaymentIsCreatedAndCanBeRetrieved()
-      throws Exception {
+  void createsAPaymentThatCanBeRetrieved() throws Exception {
     bankAnswers(true);
 
     String body =
@@ -124,7 +123,7 @@ class PaymentApiTest {
   }
 
   @Test
-  void givenACardEndingIn0012_whenDeclined_thenTheLastFourGoOutAsANumber() throws Exception {
+  void returnsTheLastFourDigitsAsANumber() throws Exception {
     bankAnswers(false);
 
     pay(PaymentRequestJson.valid().with(Field.CARD_NUMBER, LEADING_ZEROS_NUMBER).camelCase())
@@ -134,14 +133,14 @@ class PaymentApiTest {
   }
 
   @Test
-  void givenSnakeCaseNames_whenPaying_thenTheyAreAccepted() throws Exception {
+  void acceptsSnakeCaseNames() throws Exception {
     bankAnswers(true);
 
     pay(PaymentRequestJson.valid().snakeCase()).andExpect(status().isCreated());
   }
 
   @Test
-  void givenTheBankIsUnavailable_whenPaying_thenBadGateway() throws Exception {
+  void returns502WhenTheBankIsUnavailable() throws Exception {
     BANK.stubFor(post(BANK_PATH).willReturn(aResponse().withStatus(503)));
 
     pay(PaymentRequestJson.valid().with(Field.CARD_NUMBER, UNANSWERED_NUMBER).camelCase())
@@ -150,8 +149,7 @@ class PaymentApiTest {
   }
 
   @Test
-  void givenTheConnectionBreaks_whenPaying_thenTheMerchantIsWarnedAndThePaymentIsKept()
-      throws Exception {
+  void warnsTheMerchantAndKeepsThePaymentWhenTheConnectionBreaks() throws Exception {
     BANK.stubFor(post(BANK_PATH).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
 
     String body =
@@ -185,8 +183,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @EnumSource(names = {"AUTHORIZED", "DECLINED"})
-  void givenAClearOutcome_whenRetrieved_thenThereIsNoMessageField(PaymentState state)
-      throws Exception {
+  void omitsTheMessageWhenTheOutcomeIsClear(PaymentState state) throws Exception {
     Payment payment = TestPayments.inState(state);
     payments.save(payment);
 
@@ -197,8 +194,7 @@ class PaymentApiTest {
   }
 
   @Test
-  void givenAnUnknownId_whenRetrieved_thenItIsLoggedWithoutAStackTrace(CapturedOutput output)
-      throws Exception {
+  void logsAnUnknownIdWithoutAStackTrace(CapturedOutput output) throws Exception {
     UUID id = UUID.randomUUID();
 
     mvc.perform(get(PAYMENT_PATH + "/" + id)).andExpect(status().isNotFound());
@@ -210,8 +206,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @EnumSource(names = {"FAILED"})
-  void givenAPaymentInAnInternalState_whenRetrieved_thenItIsNotFound(PaymentState state)
-      throws Exception {
+  void returns404ForAFailedPayment(PaymentState state) throws Exception {
     Payment payment = TestPayments.inState(state);
     payments.save(payment);
 
@@ -223,7 +218,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("requestsSpringRefuses")
-  void givenARequestSpringRefuses_whenSent_thenItKeepsItsStatusInOurErrorShape(
+  void usesOurErrorShapeWhenSpringRefusesARequest(
       MockHttpServletRequestBuilder request, HttpStatus expected) throws Exception {
     mvc.perform(request)
         .andExpect(status().is(expected.value()))
@@ -249,7 +244,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("invalidRequests")
-  void givenAnInvalidField_whenPaying_thenItIsRejectedByNameWithoutAskingTheBank(
+  void rejectsInvalidFieldsByNameWithoutAskingTheBank(
       PaymentRequestJson invalid, List<String> expectedFields) throws Exception {
     pay(invalid.camelCase())
         .andExpect(status().isBadRequest())
@@ -298,8 +293,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("unreadableBodies")
-  void givenABodyThatCannotBeRead_whenPaying_thenItIsRejectedWithoutQuotingIt(String body)
-      throws Exception {
+  void rejectsAnUnreadableBodyWithoutQuotingIt(String body) throws Exception {
     pay(body)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.status").value("Rejected"))
@@ -323,8 +317,7 @@ class PaymentApiTest {
 
   @ParameterizedTest
   @MethodSource("numbersSentForText")
-  void givenATextFieldSentAsANumber_whenPaying_thenItIsAccepted(Field field, Object value)
-      throws Exception {
+  void acceptsTextFieldsSentAsNumbers(Field field, Object value) throws Exception {
     bankAnswers(true);
 
     pay(PaymentRequestJson.valid().with(field, value).camelCase()).andExpect(status().isCreated());

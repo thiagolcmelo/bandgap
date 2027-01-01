@@ -15,7 +15,7 @@ class IdempotencyKeyTest {
 
   @ParameterizedTest
   @MethodSource("validKeys")
-  void givenPrintableAscii_whenCreated_thenItIsKeptAsSent(String value) {
+  void keepsPrintableAsciiAsSent(String value) {
     assertThat(new IdempotencyKey(value).value()).isEqualTo(value);
   }
 
@@ -26,7 +26,7 @@ class IdempotencyKeyTest {
   @ParameterizedTest
   @NullAndEmptySource
   @MethodSource("invalidKeys")
-  void givenAnythingElse_whenCreated_thenItIsRefused(String value) {
+  void refusesAnythingElse(String value) {
     assertThatThrownBy(() -> new IdempotencyKey(value)).isInstanceOf(InvalidPaymentException.class);
   }
 

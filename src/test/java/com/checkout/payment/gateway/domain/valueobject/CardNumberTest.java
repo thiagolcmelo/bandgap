@@ -12,7 +12,7 @@ class CardNumberTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"22224053432488", "2222405343248877", "2222405343248877123"})
-  void given14To19Digits_whenCreated_thenItIsAcceptedAndNeverPrinted(String digits) {
+  void accepts14To19DigitsAndNeverPrintsThem(String digits) {
     CardNumber number = new CardNumber(digits);
 
     assertThat(number.value()).isEqualTo(digits);
@@ -28,7 +28,7 @@ class CardNumberTest {
         "2222 4053 4324 8877",
         "222240534324887a"
       })
-  void givenAnythingElse_whenCreated_thenItIsRefused(String value) {
+  void refusesAnythingElse(String value) {
     assertThatThrownBy(() -> new CardNumber(value)).isInstanceOf(InvalidPaymentException.class);
   }
 }

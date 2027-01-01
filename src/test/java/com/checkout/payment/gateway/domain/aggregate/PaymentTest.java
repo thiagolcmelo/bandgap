@@ -24,7 +24,7 @@ class PaymentTest {
   private static final TransitionActor ACTOR = TransitionActor.PAYMENT_PROCESSING;
 
   @Test
-  void givenANewPayment_whenCreated_thenItIsPendingWithNoHistory() {
+  void startsPendingWithNoHistory() {
     Payment payment = Payment.pending(new PaymentId(UUID.randomUUID()), CARD.summary(), MONEY);
 
     assertThat(payment.state()).isEqualTo(PaymentState.PENDING);
@@ -40,8 +40,7 @@ class PaymentTest {
     "DECLINED, ''",
     "FAILED, ''",
   })
-  void givenAState_whenAskedWhereItCanGo_thenOnlyTheTableIsAllowed(
-      PaymentState from, String allowed) {
+  void allowsOnlyTheListedStateChanges(PaymentState from, String allowed) {
     assertThat(PaymentState.values())
         .filteredOn(from::canMoveTo)
         .extracting(PaymentState::name)
@@ -51,8 +50,7 @@ class PaymentTest {
 
   @ParameterizedTest
   @MethodSource("everyMove")
-  void givenAnyMove_whenAttempted_thenItIsEitherRecordedOrRefusedWithoutATrace(
-      PaymentState from, PaymentState to) {
+  void recordsAllowedMovesAndRefusesTheRest(PaymentState from, PaymentState to) {
     Payment payment = TestPayments.inState(from);
 
     if (from.canMoveTo(to)) {
@@ -75,7 +73,7 @@ class PaymentTest {
   }
 
   @Test
-  void givenAnUnknownPayment_whenResolvedLater_thenTheWholeHistoryIsKeptInOrder() {
+  void keepsTheWholeHistoryInOrder() {
     Payment payment = TestPayments.inState(PaymentState.PENDING);
 
     payment.transitionTo(PaymentState.UNKNOWN, TransitionReason.BANK_OUTCOME_UNKNOWN, ACTOR);
@@ -96,7 +94,7 @@ class PaymentTest {
   }
 
   @Test
-  void givenTheSameId_whenTheStateDiffers_thenThePaymentsAreEqual() {
+  void comparesPaymentsByIdOnly() {
     PaymentId id = new PaymentId(UUID.randomUUID());
     Payment pending = Payment.pending(id, CARD.summary(), MONEY);
     Payment settled = Payment.pending(id, CARD.summary(), MONEY);

@@ -51,7 +51,7 @@ class IdempotencyRaceTest {
       HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 
   @RepeatedTest(REPETITIONS)
-  void givenManyIdenticalRequestsAtOnce_whenPaying_thenTheShopperIsChargedOnce() throws Exception {
+  void chargesTheShopperOnceForManyIdenticalRequests() throws Exception {
     // The delay lets most repeats arrive while the first is at the bank. The result is the same
     // without it.
     BANK.stubFor(
