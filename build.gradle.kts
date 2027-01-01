@@ -32,6 +32,8 @@ dependencies {
     testImplementation(libs.archunit)
     testImplementation(libs.wiremock)
     testImplementation(platform(libs.cucumber.bom))
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("io.cucumber:cucumber-java")
     testImplementation("io.cucumber:cucumber-spring")
     testImplementation("org.junit.platform:junit-platform-suite")
