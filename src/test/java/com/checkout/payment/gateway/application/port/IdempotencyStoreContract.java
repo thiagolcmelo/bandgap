@@ -25,13 +25,13 @@ public abstract class IdempotencyStoreContract {
   protected abstract IdempotencyStore store();
 
   @Test
-  void givenAFreeKey_whenClaimed_thenTheClaimantOwnsIt() {
+  void firstClaimGetsTheKey() {
     assertThat(store().claim(key, REQUEST, owner))
         .isEqualTo(new IdempotencyClaim(ClaimOutcome.CLAIMED, owner));
   }
 
   @Test
-  void givenATakenKey_whenTheSameRequestClaimsIt_thenItGetsTheOwnersPayment() {
+  void repeatGetsTheFirstPaymentsId() {
     store().claim(key, REQUEST, owner);
 
     assertThat(store().claim(key, REQUEST, newPaymentId()))
@@ -39,7 +39,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @Test
-  void givenATakenKey_whenADifferentRequestClaimsIt_thenItIsToldSo() {
+  void takenKeyIsReportedToADifferentPayment() {
     store().claim(key, REQUEST, owner);
 
     assertThat(store().claim(key, OTHER_REQUEST, newPaymentId()).outcome())
@@ -47,7 +47,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @Test
-  void givenATakenKey_whenAnotherKeyIsClaimed_thenTheyAreIndependent() {
+  void keysAreIndependent() {
     store().claim(key, REQUEST, owner);
     IdempotencyKey anotherKey = new IdempotencyKey(UUID.randomUUID().toString());
 
@@ -56,7 +56,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @Test
-  void givenATakenKey_whenItsOwnerReleasesIt_thenAnyRequestCanClaimIt() {
+  void releasedKeyCanBeClaimedAgain() {
     store().claim(key, REQUEST, owner);
 
     store().release(key, owner);
@@ -66,7 +66,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @Test
-  void givenATakenKey_whenSomeoneElseReleasesIt_thenTheOwnerKeepsIt() {
+  void onlyTheOwnerCanReleaseAKey() {
     store().claim(key, REQUEST, owner);
 
     store().release(key, newPaymentId());
@@ -76,8 +76,7 @@ public abstract class IdempotencyStoreContract {
   }
 
   @RepeatedTest(REPETITIONS)
-  void givenManyThreadsWithTheSameKey_whenAllClaimIt_thenOneOwnsItAndTheRestLearnItsPayment()
-      throws Exception {
+  void onlyOneOfManyThreadsGetsTheKey() throws Exception {
     List<IdempotencyClaim> claims =
         Concurrently.run(COMPETING_THREADS, i -> store().claim(key, REQUEST, newPaymentId()));
 

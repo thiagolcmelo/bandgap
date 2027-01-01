@@ -56,8 +56,8 @@ class SaveFailureApiTest {
 
   @ParameterizedTest
   @EnumSource(BankOutcome.class)
-  void givenTheOutcomeCannotBeSaved_whenPaying_thenTheMerchantIsWarnedAndItStaysPending(
-      BankOutcome outcome, CapturedOutput output) throws Exception {
+  void unsavedOutcomeGivesAWarningAndStaysPending(BankOutcome outcome, CapturedOutput output)
+      throws Exception {
     when(bank.authorize(any(), any())).thenReturn(outcome);
     doCallRealMethod().doThrow(SAVE_FAILURE).when(payments).save(any());
 
@@ -89,8 +89,7 @@ class SaveFailureApiTest {
   }
 
   @Test
-  void givenThePendingPaymentCannotBeSaved_whenPaying_thenTheBankIsNotAskedAndNoDetailLeaks(
-      CapturedOutput output) throws Exception {
+  void bankIsNotAskedIfThePaymentCannotBeSavedFirst(CapturedOutput output) throws Exception {
     doThrow(SAVE_FAILURE).when(payments).save(any());
 
     pay()

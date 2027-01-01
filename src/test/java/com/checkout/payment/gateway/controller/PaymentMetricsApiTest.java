@@ -54,8 +54,7 @@ public class PaymentMetricsApiTest {
     "NOT_PROCESSED, FAILED",
     "UNKNOWN, UNKNOWN",
   })
-  void givenABankOutcome_whenPaying_thenThePaymentIsCountedByItsState(
-      BankOutcome outcome, PaymentState state) throws Exception {
+  void paymentIsCountedByItsState(BankOutcome outcome, PaymentState state) throws Exception {
     when(bank.authorize(any(), any())).thenReturn(outcome);
 
     double before = finishedPayments(state.toString());
