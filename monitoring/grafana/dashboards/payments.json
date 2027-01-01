@@ -288,7 +288,7 @@
     {
       "id": 4,
       "title": "How long the bank takes",
-      "description": "Half of the calls are faster than the first line, and 95 in 100 are faster than the second. Estimated from every call since the gateway started.",
+      "description": "How long the bank took to answer, over every call since the gateway started. p90 means that 90 in 100 were at least this fast. The mean is exact, the others are estimates.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -307,8 +307,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (http_client_requests_seconds_bucket{uri=\"/payments\"}))",
-          "legendFormat": "Half of the calls",
+          "expr": "sum(http_client_requests_seconds_sum{uri=\"/payments\"}) / (sum(http_client_requests_seconds_count{uri=\"/payments\"}) > 0)",
+          "legendFormat": "mean",
           "instant": false,
           "range": true
         },
@@ -318,8 +318,30 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (http_client_requests_seconds_bucket{uri=\"/payments\"}))",
-          "legendFormat": "95 in 100 calls",
+          "expr": "histogram_quantile(0.5, sum by (le) (http_client_requests_seconds_bucket{uri=\"/payments\"}))",
+          "legendFormat": "p50",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le) (http_client_requests_seconds_bucket{uri=\"/payments\"}))",
+          "legendFormat": "p90",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (http_client_requests_seconds_bucket{uri=\"/payments\"}))",
+          "legendFormat": "p99",
           "instant": false,
           "range": true
         }
@@ -331,7 +353,7 @@
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "showPoints": "never",
             "spanNulls": false
           }
@@ -340,7 +362,22 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Half of the calls"
+              "options": "mean"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
             },
             "properties": [
               {
@@ -355,7 +392,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "95 in 100 calls"
+              "options": "p90"
             },
             "properties": [
               {
@@ -363,6 +400,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p99"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
                 }
               }
             ]
@@ -651,7 +703,7 @@
       "gridPos": {
         "x": 0,
         "y": 18,
-        "w": 6,
+        "w": 5,
         "h": 8
       },
       "targets": [
@@ -720,9 +772,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 6,
+        "x": 5,
         "y": 18,
-        "w": 6,
+        "w": 5,
         "h": 8
       },
       "targets": [
@@ -785,16 +837,16 @@
     {
       "id": 9,
       "title": "Latency",
-      "description": "How long merchants waited for a payment in the last minute: half got an answer faster than the first line, and 95 in 100 faster than the second.",
+      "description": "How long merchants waited for a payment in the last minute. p90 means that 90 in 100 were at least this fast. The mean is exact, the others are estimates.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
+        "x": 10,
         "y": 18,
-        "w": 6,
+        "w": 9,
         "h": 8
       },
       "targets": [
@@ -804,8 +856,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.5, clamp_min(sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) - (sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"} offset 1m) or sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) * 0), 0))",
-          "legendFormat": "Half",
+          "expr": "clamp_min(sum(http_server_requests_seconds_sum{uri=\"/payment\", method=\"POST\"}) - (sum(http_server_requests_seconds_sum{uri=\"/payment\", method=\"POST\"} offset 1m) or sum(http_server_requests_seconds_sum{uri=\"/payment\", method=\"POST\"}) * 0), 0) / (clamp_min(sum(http_server_requests_seconds_count{uri=\"/payment\", method=\"POST\"}) - (sum(http_server_requests_seconds_count{uri=\"/payment\", method=\"POST\"} offset 1m) or sum(http_server_requests_seconds_count{uri=\"/payment\", method=\"POST\"}) * 0), 0) > 0)",
+          "legendFormat": "mean",
           "instant": false,
           "range": true
         },
@@ -815,8 +867,30 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, clamp_min(sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) - (sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"} offset 1m) or sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) * 0), 0))",
-          "legendFormat": "95 in 100",
+          "expr": "histogram_quantile(0.5, clamp_min(sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) - (sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"} offset 1m) or sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) * 0), 0))",
+          "legendFormat": "p50",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.9, clamp_min(sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) - (sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"} offset 1m) or sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) * 0), 0))",
+          "legendFormat": "p90",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, clamp_min(sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) - (sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"} offset 1m) or sum by (le) (http_server_requests_seconds_bucket{uri=\"/payment\", method=\"POST\"}) * 0), 0))",
+          "legendFormat": "p99",
           "instant": false,
           "range": true
         }
@@ -827,7 +901,7 @@
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "showPoints": "auto",
             "spanNulls": false
           },
@@ -837,7 +911,22 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Half"
+              "options": "mean"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
             },
             "properties": [
               {
@@ -852,7 +941,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "95 in 100"
+              "options": "p90"
             },
             "properties": [
               {
@@ -863,13 +952,28 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p99"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
           }
         ]
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
+          "displayMode": "table",
+          "placement": "right",
           "showLegend": true,
           "calcs": [
             "lastNotNull"
@@ -891,9 +995,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 18,
+        "x": 19,
         "y": 18,
-        "w": 6,
+        "w": 5,
         "h": 8
       },
       "targets": [
