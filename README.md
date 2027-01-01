@@ -200,6 +200,12 @@ Every other error has a `message` too: `404`, `405`, `415`, and `500` for anythi
 The full card number and the CVV go to the bank and nowhere else. They are never stored, and errors
 are logged without their messages, because those can quote a card number.
 
+### Metrics
+
+`GET /actuator/prometheus` shows how many payments ended as `AUTHORIZED`, `DECLINED`, `FAILED` and
+`UNKNOWN` (`payments_finished_total`), and how long the bank takes to answer (`http_client_requests_seconds`).
+Watch `UNKNOWN`: each one may be a charge the merchant doesn't know about.
+
 ## Test
 
 ```bash
@@ -251,6 +257,7 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 - There is no authentication, so all callers share the same keys.
 - Without an `Idempotency-Key`, retrying a request can charge twice.
 - A repeat with only the CVV changed counts as the same payment.
+- Anyone who can reach the API can read the metrics.
 
 ## Next steps
 
@@ -259,7 +266,6 @@ Planned, in this order:
 1. Postgres, with the history of each payment
 2. Authentication
 3. A job that finds payments stuck in `Pending` and marks them for follow-up
-4. Basic metrics
 
 ## Decisions
 

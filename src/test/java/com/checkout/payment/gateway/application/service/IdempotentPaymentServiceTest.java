@@ -27,11 +27,13 @@ import com.checkout.payment.gateway.infrastructure.InMemoryPaymentRepository;
 import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /** No web server and no Spring: this is the whole mechanism on its own. */
@@ -46,27 +48,34 @@ class IdempotentPaymentServiceTest {
       HmacPaymentDetailsFingerprinter.withRandomSecret();
   private final PaymentIdGenerator ids = new UuidV7PaymentIdGenerator();
   private final CountingBank bank = new CountingBank();
+  private final List<PaymentState> reported = Collections.synchronizedList(new ArrayList<>());
 
   private final IdempotentPaymentService service =
       new IdempotentPaymentService(
-          new ProcessPaymentService(bank, payments, ids, Clock.systemUTC()),
+          new ProcessPaymentService(bank, payments, ids, reported::add, Clock.systemUTC()),
           store,
           fingerprinter,
           payments,
           ids);
 
-  @ParameterizedTest
-  @EnumSource(BankOutcome.class)
-  void givenAFinishedPayment_whenRepeated_thenItsOutcomeIsReturnedWithoutAskingTheBank(
-      BankOutcome outcome) {
+  @ParameterizedTest(name = "{0} -> {1}")
+  @CsvSource({
+    "AUTHORIZED,    AUTHORIZED",
+    "DECLINED,      DECLINED",
+    "NOT_PROCESSED, FAILED",
+    "UNKNOWN,       UNKNOWN"
+  })
+  void givenAProcessedPayment_whenRepeated_thenItsOutcomeIsReturnedWithoutAskingTheBank(
+      BankOutcome outcome, PaymentState expectedState) {
     bank.answers = () -> outcome;
     Payment first = service.handle(KEY, CARD, MONEY);
 
     Payment repeat = service.handle(KEY, CARD, MONEY);
 
     assertThat(repeat.id()).isEqualTo(first.id());
-    assertThat(repeat.state()).isEqualTo(first.state());
+    assertThat(repeat.state()).isEqualTo(expectedState);
     assertThat(bank.calls).isEqualTo(1);
+    assertThat(reported).containsExactly(expectedState);
   }
 
   @Test

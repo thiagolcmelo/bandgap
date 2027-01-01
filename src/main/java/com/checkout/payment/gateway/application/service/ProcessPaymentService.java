@@ -5,6 +5,7 @@ import com.checkout.payment.gateway.application.exception.OutcomeNotSavedExcepti
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
+import com.checkout.payment.gateway.application.port.PaymentMonitor;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.aggregate.TransitionActor;
@@ -21,13 +22,19 @@ public class ProcessPaymentService {
   private final AcquiringBank bank;
   private final PaymentRepository payments;
   private final PaymentIdGenerator ids;
+  private final PaymentMonitor monitor;
   private final Clock clock;
 
   public ProcessPaymentService(
-      AcquiringBank bank, PaymentRepository payments, PaymentIdGenerator ids, Clock clock) {
+      AcquiringBank bank,
+      PaymentRepository payments,
+      PaymentIdGenerator ids,
+      PaymentMonitor monitor,
+      Clock clock) {
     this.bank = bank;
     this.payments = payments;
     this.ids = ids;
+    this.monitor = monitor;
     this.clock = clock;
   }
 
@@ -91,6 +98,8 @@ public class ProcessPaymentService {
   private Payment recordOutcome(Payment payment, BankOutcome outcome) {
     payment.transitionTo(
         stateAfter(outcome), reasonFor(outcome), TransitionActor.PAYMENT_PROCESSING);
-    return saveOutcome(payment, outcome);
+    Payment saved = saveOutcome(payment, outcome);
+    monitor.finished(saved.state());
+    return saved;
   }
 }

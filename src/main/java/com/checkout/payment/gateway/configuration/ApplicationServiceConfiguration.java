@@ -4,11 +4,14 @@ import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.IdempotencyStore;
 import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
+import com.checkout.payment.gateway.application.port.PaymentMonitor;
 import com.checkout.payment.gateway.application.service.GetPaymentService;
 import com.checkout.payment.gateway.application.service.IdempotentPaymentService;
 import com.checkout.payment.gateway.application.service.ProcessPaymentService;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
+import com.checkout.payment.gateway.infrastructure.MicrometerPaymentMonitor;
 import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,14 +26,23 @@ public class ApplicationServiceConfiguration {
   }
 
   @Bean
+  public PaymentMonitor paymentMonitor(MeterRegistry registry) {
+    return new MicrometerPaymentMonitor(registry);
+  }
+
+  @Bean
   public PaymentIdGenerator paymentIdGenerator() {
     return new UuidV7PaymentIdGenerator();
   }
 
   @Bean
   public ProcessPaymentService processPaymentService(
-      AcquiringBank bank, PaymentRepository payments, PaymentIdGenerator ids, Clock clock) {
-    return new ProcessPaymentService(bank, payments, ids, clock);
+      AcquiringBank bank,
+      PaymentRepository payments,
+      PaymentIdGenerator ids,
+      PaymentMonitor monitor,
+      Clock clock) {
+    return new ProcessPaymentService(bank, payments, ids, monitor, clock);
   }
 
   @Bean
