@@ -216,7 +216,7 @@ docker compose --profile monitoring up -d --wait
 ```
 
 Open <http://localhost:3000>. There is no login, and only this machine can reach it. Payments show up
-within about 10 seconds, and the totals count from when the gateway last started.
+within about 10 seconds, and the totals in the first row count from when the gateway last started.
 
 To see an unknown outcome, freeze the bank, send the **Authorized** payment from
 [Try it](#try-it) and wait 10 seconds for its `504`:
@@ -225,7 +225,8 @@ To see an unknown outcome, freeze the bank, send the **Authorized** payment from
 docker pause bank_simulator
 ```
 
-"Unknown outcomes" turns red. Then let the bank answer again:
+"Unknown outcomes" turns red, and the **Golden signals** row (traffic, errors, latency and
+saturation, over the last minute) shows what that did to merchants. Then let the bank answer again:
 
 ```bash
 docker unpause bank_simulator
