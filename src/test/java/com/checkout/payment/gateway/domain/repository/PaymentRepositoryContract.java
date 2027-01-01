@@ -68,6 +68,23 @@ public abstract class PaymentRepositoryContract {
   }
 
   @Test
+  void historyGrowsInOrderWithEachSave() {
+    Payment payment = newPayment();
+    payment.transitionTo(
+        PaymentState.UNKNOWN,
+        TransitionReason.BANK_OUTCOME_UNKNOWN,
+        TransitionActor.PAYMENT_PROCESSING);
+    Payment saved = payments().save(payment);
+    authorize(saved);
+
+    payments().save(saved);
+
+    assertThat(stored(saved).transitions())
+        .extracting(StateTransition::to)
+        .containsExactly(PaymentState.UNKNOWN, PaymentState.AUTHORIZED);
+  }
+
+  @Test
   void sameIdCannotBeSavedAsNewTwice() {
     Payment payment = newPayment();
     payments().save(payment);
