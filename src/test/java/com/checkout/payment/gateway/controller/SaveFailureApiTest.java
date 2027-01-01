@@ -84,7 +84,8 @@ class SaveFailureApiTest {
         .andExpect(
             jsonPath("$.message")
                 .value("The payment outcome is unknown and the card may have been charged"))
-        .andExpect(jsonPath("$.id").value(id));
+        .andExpect(jsonPath("$.id").value(id))
+        .andExpect(jsonPath("$.status").value("Unknown"));
   }
 
   @Test
