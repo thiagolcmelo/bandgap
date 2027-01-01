@@ -35,3 +35,22 @@ Feature: Sending the same payment again safely
     When the shop sends a payment of 10.50 GBP with reference "order-1001" 50 times at once
     Then every answer is either that one payment or "still in progress"
     And the bank was asked once
+
+  Scenario: The response from the bank was lost
+    Given the bank hangs up after receiving the payment
+    When the shop pays twice with reference "order-1001"
+    Then the shop is warned that the shopper may have been charged
+    And it is the same payment as before
+    And the bank was asked once
+
+  Scenario: After a failed payment, trying again needs a new reference
+    Given the bank is unavailable
+    And the shop has taken a payment of 10.50 GBP with reference "order-1001"
+    And the bank approves payments
+    When the shop takes a payment of 10.50 GBP with reference "order-1001"
+    Then the shop is told that the bank is unavailable
+    And it gets the same answer as before
+    And the bank was asked once
+    When the shop takes a payment of 10.50 GBP with reference "order-1002"
+    Then the payment is authorized
+    And the bank was asked twice
