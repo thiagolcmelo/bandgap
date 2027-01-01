@@ -1,0 +1,12 @@
+# Short, so that a payment shows up on the dashboard within seconds.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+
+scrape_configs:
+  - job_name: gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # Port 8090 of this machine: the gateway is there both in Docker and when started with Gradle or
+      # an IDE. One address for both, so that no payment is counted twice.
+      - targets: ["host.docker.internal:8090"]

@@ -206,6 +206,38 @@ are logged without their messages, because those can quote a card number.
 `UNKNOWN` (`payments_finished_total`), and how long the bank takes to answer (`http_client_requests_seconds`).
 Watch `UNKNOWN`: each one may be a charge the merchant doesn't know about.
 
+### See it on a dashboard
+
+With the gateway running, in Docker or with Gradle, this adds Prometheus, which collects those numbers,
+and Grafana, which draws them:
+
+```bash
+docker compose --profile monitoring up -d --wait
+```
+
+Open <http://localhost:3000>. There is no login, and only this machine can reach it. Payments show up
+within about 10 seconds, and the totals in the first row count from when the gateway last started.
+
+To see an unknown outcome, freeze the bank, send the **Authorized** payment from
+[Try it](#try-it) and wait 10 seconds for its `504`:
+
+```bash
+docker pause bank_simulator
+```
+
+"Unknown outcomes" turns red, and the **Golden signals** row (traffic, errors, latency and
+saturation, over the last minute) shows what that did to merchants. Then let the bank answer again:
+
+```bash
+docker unpause bank_simulator
+```
+
+This stops everything that runs in Docker, the bank simulator included:
+
+```bash
+docker compose --profile app --profile monitoring down
+```
+
 ## Test
 
 ```bash
