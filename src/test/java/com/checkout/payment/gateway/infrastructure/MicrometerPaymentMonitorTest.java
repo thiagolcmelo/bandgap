@@ -19,7 +19,9 @@ public class MicrometerPaymentMonitorTest {
   @EnumSource(value = PaymentState.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
   void countsAFinishedPaymentByItsState(PaymentState state) {
     assertThat(count(state)).isEqualTo(0);
+
     monitor.finished(state);
+
     assertThat(count(state)).isEqualTo(1);
   }
 }
