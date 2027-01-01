@@ -30,10 +30,7 @@ public final class PaymentMapper {
     return new Money(request.getAmount(), Currency.fromCode(request.getCurrency()));
   }
 
-  /**
-   * Empty if the payment is still pending or has failed, because the merchant was never given its
-   * id.
-   */
+  /** Empty if the payment failed. It charged nobody, and the merchant was never given its id. */
   public static Optional<PostPaymentResponse> toResponse(Payment payment) {
     return merchantStatus(payment.state()).map(status -> toResponse(payment, status));
   }
@@ -42,8 +39,8 @@ public final class PaymentMapper {
     return switch (state) {
       case AUTHORIZED -> Optional.of(PaymentStatus.AUTHORIZED);
       case DECLINED -> Optional.of(PaymentStatus.DECLINED);
-      case UNKNOWN -> Optional.of(PaymentStatus.UNKNOWN);
-      case PENDING, FAILED -> Optional.empty();
+      case PENDING, UNKNOWN -> Optional.of(PaymentStatus.UNKNOWN);
+      case FAILED -> Optional.empty();
     };
   }
 

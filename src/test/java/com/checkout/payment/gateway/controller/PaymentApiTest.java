@@ -209,7 +209,7 @@ class PaymentApiTest {
   }
 
   @ParameterizedTest
-  @EnumSource(names = {"PENDING", "FAILED"})
+  @EnumSource(names = {"FAILED"})
   void givenAPaymentInAnInternalState_whenRetrieved_thenItIsNotFound(PaymentState state)
       throws Exception {
     Payment payment = TestPayments.inState(state);

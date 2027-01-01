@@ -151,13 +151,13 @@ tests need no Spring and no web server.
 
 The question is always whether the shopper could have been charged:
 
-| What happened | State | `POST /payment` | `GET /payment/{id}` |
-|---|---|---|---|
-| The bank said yes or no | `Authorized` or `Declined` | `201` | `200` |
-| The request is invalid, or the card expired | Nothing is stored | `400` | |
-| Not charged: never reached the bank, `503` or `4xx` | `Failed` | `502` | `404` |
+| What happened | State | `POST /payment` | `GET /payment/{id}`         |
+|---|---|---|-----------------------------|
+| The bank said yes or no | `Authorized` or `Declined` | `201` | `200`                       |
+| The request is invalid, or the card expired | Nothing is stored | `400` |                             |
+| Not charged: never reached the bank, `503` or `4xx` | `Failed` | `502` | `404`                       |
 | Maybe charged: no answer, connection lost, other `5xx`, unreadable reply | `Unknown` | `504` with the `id` | `200` with the same warning |
-| The bank answered, but we couldn't save it | Stays `Pending` | `504` with the `id` | `404` |
+| The bank answered, but we couldn't save it | Stays `Pending` | `504` with the `id` | `200` with the same warning |
 
 If the bank was never reached, the gateway tries once more, because nothing was sent. It never
 repeats a payment that the bank might have seen. [More on unknown outcomes](docs/decisions/0004-unknown-outcomes-and-retries.md).
@@ -290,6 +290,7 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 - Without an `Idempotency-Key`, retrying a request can charge twice.
 - A repeat with only the CVV changed counts as the same payment.
 - Anyone who can reach the API can read the metrics.
+- After a restart or a crash, even a repeat with the same key can charge twice.
 
 ## Next steps
 

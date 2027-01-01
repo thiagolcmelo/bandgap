@@ -48,7 +48,12 @@ itself worked, and the uncertainty is about the payment.
 The alternative is `504` here too. It protects a merchant whose code reads any `200` as "paid". But
 a `504` usually means "try again", and trying again would not help. I keep `200` for now.
 
-`Pending` and `Failed` payments return `404`.
+`Failed` payments return `404`.
+
+`Pending` payments return `200` with status `Unknown` and the same warning. Either the bank hasn't
+answered yet, or we couldn't save its answer. The merchant can't tell which, and doesn't need to:
+`Unknown` already says not to retry freely, and a retry that charges twice is the worst outcome.
+A `404` would suggest that the payment never existed.
 
 ## Alternatives
 
