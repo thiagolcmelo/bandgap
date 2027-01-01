@@ -5,6 +5,7 @@ import static com.checkout.payment.gateway.fixtures.TestCards.CVV;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.checkout.payment.gateway.application.exception.AcquiringBankAuthorizeException;
 import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
 import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
@@ -191,6 +192,26 @@ class ProcessPaymentServiceTest {
                         case UNKNOWN -> PaymentState.UNKNOWN;
                       });
             });
+  }
+
+  /** A failure with the bank client results in a payment with UNKNOWN state. */
+  @Test
+  void givenAValidCard_whenTheBankClientThrows_thenThePaymentStateIsUnknown() {
+    RuntimeException bug = new IllegalStateException("a bug in the bank client");
+    AcquiringBank bank =
+        new AcquiringBank() {
+          @Override
+          public BankOutcome authorize(CardDetails card, Money money) {
+            throw bug;
+          }
+        };
+
+    assertThatThrownBy(() -> serviceAt(MID_JUNE, bank).handle(card(VALID_EXPIRY), MONEY))
+        .isInstanceOfSatisfying(
+            AcquiringBankAuthorizeException.class, e -> assertThat(e.paymentId()).isEqualTo(ID))
+        .hasCause(bug);
+
+    assertThat(payments.findById(ID)).map(Payment::state).contains(PaymentState.UNKNOWN);
   }
 
   private ProcessPaymentService serviceAt(String now, AcquiringBank bank) {

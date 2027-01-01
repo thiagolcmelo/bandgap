@@ -5,6 +5,7 @@ import static com.checkout.payment.gateway.fixtures.TestPayments.MONEY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.checkout.payment.gateway.application.exception.AcquiringBankAuthorizeException;
 import com.checkout.payment.gateway.application.exception.IdempotencyKeyReusedException;
 import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
 import com.checkout.payment.gateway.application.exception.PaymentInProgressException;
@@ -137,10 +138,9 @@ class IdempotentPaymentServiceTest {
           throw new IllegalStateException("a bug in the adapter");
         };
     assertThatThrownBy(() -> service.handle(KEY, CARD, MONEY))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(AcquiringBankAuthorizeException.class);
 
-    assertThatThrownBy(() -> service.handle(KEY, CARD, MONEY))
-        .isInstanceOf(PaymentInProgressException.class);
+    assertThat(service.handle(KEY, CARD, MONEY).state()).isEqualTo(PaymentState.UNKNOWN);
     assertThat(bank.calls).isEqualTo(1);
   }
 

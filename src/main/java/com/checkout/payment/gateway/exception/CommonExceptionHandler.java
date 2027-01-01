@@ -1,8 +1,10 @@
 package com.checkout.payment.gateway.exception;
 
+import com.checkout.payment.gateway.application.exception.AcquiringBankAuthorizeException;
 import com.checkout.payment.gateway.application.exception.IdempotencyKeyReusedException;
 import com.checkout.payment.gateway.application.exception.OutcomeNotSavedException;
 import com.checkout.payment.gateway.application.exception.PaymentInProgressException;
+import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.FieldViolation;
@@ -112,6 +114,18 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
         "Payment {} could not be saved, bank outcome {}",
         ex.paymentId().value(),
         ex.outcome(),
+        RedactedException.of(ex));
+    return outcomeUnknown(ex.paymentId().value());
+  }
+
+  /** The bank client failed, and we cannot be sure whether the shopper was charged. */
+  @ExceptionHandler(AcquiringBankAuthorizeException.class)
+  public ResponseEntity<UnknownOutcomeResponse> handleBankClientError(
+      AcquiringBankAuthorizeException ex) {
+    LOG.error(
+        "Payment {} could not be authorized, bank outcome {}",
+        ex.paymentId().value(),
+        BankOutcome.UNKNOWN,
         RedactedException.of(ex));
     return outcomeUnknown(ex.paymentId().value());
   }
