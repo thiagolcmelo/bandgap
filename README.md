@@ -370,6 +370,8 @@ busy threads wait for: the bank, a database connection, or anything else.
 
 **Paths** shows which requests come in and what they get, per path, and what merchants get wrong.
 
+**Postgres** shows how long each storage operation takes, and what the database itself is busy with.
+
 **Logs** shows warnings and errors over time, and the log itself.
 
 For questions the dashboard doesn't answer, open **Explore** in the menu and type a query, such as
