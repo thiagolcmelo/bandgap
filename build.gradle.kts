@@ -96,3 +96,8 @@ tasks.withType<Test>().configureEach {
     // The tests need no database of yours, whatever application.properties says.
     environment("PERSISTENCE_STORE", "in-memory")
 }
+
+tasks.bootRun {
+    // For the dashboard. The console shows the same lines.
+    environment("LOGGING_FILE_NAME", "logs/gateway.log")
+}

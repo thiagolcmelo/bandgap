@@ -113,11 +113,11 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
    */
   @ExceptionHandler(OutcomeNotSavedException.class)
   public ResponseEntity<UnknownOutcomeResponse> handleOutcomeNotSaved(OutcomeNotSavedException ex) {
-    LOG.error(
-        "Payment {} could not be saved, bank outcome {}",
-        ex.paymentId().value(),
-        ex.outcome(),
-        RedactedException.of(ex));
+    LOG.atError()
+        .addKeyValue("paymentId", ex.paymentId().value())
+        .setCause(RedactedException.of(ex))
+        .log(
+            "Payment {} could not be saved, bank outcome {}", ex.paymentId().value(), ex.outcome());
     return outcomeUnknown(ex.paymentId().value());
   }
 
@@ -125,11 +125,13 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(AcquiringBankAuthorizeException.class)
   public ResponseEntity<UnknownOutcomeResponse> handleBankClientError(
       AcquiringBankAuthorizeException ex) {
-    LOG.error(
-        "Payment {} could not be authorized, bank outcome {}",
-        ex.paymentId().value(),
-        BankOutcome.UNKNOWN,
-        RedactedException.of(ex));
+    LOG.atError()
+        .addKeyValue("paymentId", ex.paymentId().value())
+        .setCause(RedactedException.of(ex))
+        .log(
+            "Payment {} could not be authorized, bank outcome {}",
+            ex.paymentId().value(),
+            BankOutcome.UNKNOWN);
     return outcomeUnknown(ex.paymentId().value());
   }
 

@@ -35,3 +35,7 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### The gateway's log ###
+logs/*
+!logs/.gitkeep
