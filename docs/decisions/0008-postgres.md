@@ -27,8 +27,9 @@ unknown value stops the start.
 ## Consequences
 
 - Payments and keys survive a crash, and several instances can share them.
-- A payment that was at the bank during a crash stays `Pending`, and its key gets `409` from then on.
-  The bank isn't asked again. Something has to settle such payments, and nothing does yet.
+- A payment that was at the bank during a crash stays `Pending`. A job in every gateway moves such
+  payments to `Unknown` after a minute, so a repeat gets the `504` with the `id` instead of a `409` for
+  good. It never asks the bank again, and the version check lets only one gateway win.
 - If the gateway dies between taking a key and saving its payment, the key is taken for good, with no
   payment. Its `409` carries an `id` that finds nothing. Nobody was charged, and the merchant needs a
   new key.

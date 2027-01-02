@@ -262,7 +262,7 @@ The question is always whether the shopper could have been charged:
 | The request is invalid, or the card expired | Nothing is stored | `400` |                             |
 | Not charged: never reached the bank, `503` or `4xx` | `Failed` | `502` | `404`                       |
 | Maybe charged: no answer, connection lost, other `5xx`, unreadable reply | `Unknown` | `504` with the `id` | `200` with the same warning |
-| The bank answered, but we couldn't save it | Stays `Pending` | `504` with the `id` | `200` with the same warning |
+| The bank answered, but we couldn't save it | Stays `Pending`. With Postgres, `Unknown` after a minute or so | `504` with the `id` | `200` with the same warning |
 
 If the bank was never reached, the gateway tries once more, because nothing was sent. It never
 repeats a payment that the bank might have seen. [More on unknown outcomes](docs/decisions/0004-unknown-outcomes-and-retries.md).
@@ -330,6 +330,7 @@ grep <payment id> logs/gateway.log
 | `payments_repeated_total` | Requests with a used key, by `answer`: `SAME_OUTCOME`, `STILL_IN_PROGRESS` or `DIFFERENT_DETAILS` |
 | `payments_outcome_not_saved_total` | The bank answered, but we couldn't save it |
 | `payments_rejected_total` | What was wrong with refused requests, by `field` (`request` if we could not read it) |
+| `payments_given_up_total` | Stuck payments that were moved to `UNKNOWN` |
 | `payments_stuck` | Payments `PENDING` for over a minute, with Postgres only |
 | `payments_stuck_oldest_age_seconds` | How long the oldest of those has been `PENDING` |
 | `http_client_requests_seconds` | How long the bank takes to answer |
@@ -358,7 +359,10 @@ make resume-bank
 
 **Needs a person** should show zeros. A stuck payment is one that is still `PENDING` after a minute: the
 gateway probably stopped while the bank had it. To see one, run the gateway with Postgres, freeze the
-bank, send a payment, kill the gateway before the `504`, start it again and wait a minute.
+bank, send a payment, kill the gateway before the `504` and start it again. Within a minute and a half, a
+job moves the payment to `UNKNOWN`: "Given up on" shows 1, and a repeat with the same key gets a `504` with
+the `id` instead of a `409`. "Stuck payments" is red only until then, a few seconds or not at all. If it
+stays red, the job is failing.
 
 **Pressure** shows where a bottleneck is. Every request holds a thread, so the first panel shows what the
 busy threads wait for: the bank, a database connection, or anything else.
@@ -419,8 +423,11 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 
 ## Known limits
 
-- Nothing resolves an `Unknown` payment yet, or one left `Pending` by a crash or a failed save. Until
-  then a `Pending` payment's key gets a `409`, and the bank isn't asked again.
+- Nothing resolves an `Unknown` payment: somebody has to ask the bank. With Postgres, a payment left
+  `Pending` by a crash or a failed save becomes `Unknown` after a minute or so. The bank is never asked
+  again. In memory, one left by a failed save stays `Pending`, and its key keeps getting a `409`.
+- If the bank's answer arrives after that minute, for example because the gateway hung, the payment stays
+  `Unknown`. The answer is only in the log.
 - Idempotency keys never expire.
 - When the database is down, a payment gets a `500`. A `503` would say more clearly to try again.
 - By default, payments and idempotency keys are held in memory: a restart or a crash forgets them, even
@@ -433,10 +440,7 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 
 ## Next steps
 
-Planned, in this order:
-
-1. Authentication, with keys that belong to a merchant
-2. A job that finds payments stuck in `Pending` and marks them for follow-up
+- Authentication, with keys that belong to a merchant
 
 ## Decisions
 
