@@ -67,7 +67,7 @@ sequenceDiagram
   participant B as Bank
   M->>+T: POST /payment
   T->>D: save as Pending
-  Note over T,D: The connection goes back to the pool
+  Note over T,D: The connection goes<br/>back to the pool
   T->>+B: authorize, up to 10 s
   Note over T,B: The thread waits. No transaction is open
   B-->>-T: authorized

@@ -62,7 +62,7 @@ sequenceDiagram
   M->>W: POST /payment, expired card and no CVV
   W->>W: check every field
   W-->>M: 400 Rejected, with both mistakes
-  Note over W,B: Nothing is saved, and the bank isn't asked
+  Note over W,B: Nothing is saved,<br/>and the bank isn't asked
 ```
 
 ## The bank can't be reached
