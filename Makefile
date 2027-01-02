@@ -30,7 +30,7 @@ dev: ## Start everything except the gateway, to run that from your editor
 stop: ## Stop everything, and keep the payments in Postgres
 	$(COMPOSE) down
 
-wipe: ## Stop everything, and delete the payments in Postgres
+wipe: ## Stop everything, and delete the payments in Postgres and Docker's log
 	$(COMPOSE) down --volumes
 
 crash: ## Kill the gateway that uses Postgres, and start it again

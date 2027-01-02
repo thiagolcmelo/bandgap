@@ -10,7 +10,8 @@ RUN ./gradlew --no-daemon dependencies --configuration runtimeClasspath
 COPY src/main src/main
 RUN ./gradlew --no-daemon bootJar \
     && java -Djarmode=tools -jar build/libs/*-SNAPSHOT.jar extract \
-        --layers --application-filename gateway.jar --destination /layers
+        --layers --application-filename gateway.jar --destination /layers \
+    && mkdir /logs
 
 # No RUN from here on, so building for ARM needs no emulator.
 FROM eclipse-temurin:17.0.21.1_2-jre-noble
@@ -19,6 +20,9 @@ COPY --from=build /layers/dependencies/ ./
 COPY --from=build /layers/spring-boot-loader/ ./
 COPY --from=build /layers/snapshot-dependencies/ ./
 COPY --from=build /layers/application/ ./
+
+# The only folder it may write to. A volume mounted here gets the same owner.
+COPY --from=build --chown=10001:10001 /logs /logs
 
 # Not root. The files stay owned by root, so the application can't change itself.
 USER 10001:10001

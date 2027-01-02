@@ -1,0 +1,36 @@
+// Reads the gateway's log file and sends each line to Loki.
+local.file_match "gateway" {
+  // One folder for the gateway in Docker, one for the gateway started with Gradle.
+  path_targets = [{"__path__" = "/logs/*/gateway.log", "job" = "gateway"}]
+  sync_period  = "2s"
+}
+
+loki.source.file "gateway" {
+  targets    = local.file_match.gateway.targets
+  forward_to = [loki.process.gateway.receiver]
+}
+
+// Loki finds lines by their labels first, so a label must have few values, such as the level. Every
+// payment has its own id, so the id stays in the line, where Loki can still search for it.
+loki.process "gateway" {
+  stage.json {
+    expressions = {level = "level", time = "\"@timestamp\""}
+  }
+  stage.labels {
+    values = {level = ""}
+  }
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+  stage.label_drop {
+    values = ["filename"]
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
