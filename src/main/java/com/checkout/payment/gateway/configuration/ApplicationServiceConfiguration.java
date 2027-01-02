@@ -51,8 +51,10 @@ public class ApplicationServiceConfiguration {
       IdempotencyStore store,
       PaymentDetailsFingerprinter fingerprinter,
       PaymentRepository payments,
-      PaymentIdGenerator ids) {
-    return new IdempotentPaymentService(processPayment, store, fingerprinter, payments, ids);
+      PaymentIdGenerator ids,
+      PaymentMonitor monitor) {
+    return new IdempotentPaymentService(
+        processPayment, store, fingerprinter, payments, ids, monitor);
   }
 
   @Bean

@@ -21,13 +21,13 @@ import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.IdempotencyKey;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+import com.checkout.payment.gateway.fixtures.RecordingPaymentMonitor;
 import com.checkout.payment.gateway.infrastructure.HmacPaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.infrastructure.InMemoryIdempotencyStore;
 import com.checkout.payment.gateway.infrastructure.InMemoryPaymentRepository;
 import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -48,15 +48,16 @@ class IdempotentPaymentServiceTest {
       HmacPaymentDetailsFingerprinter.withRandomSecret();
   private final PaymentIdGenerator ids = new UuidV7PaymentIdGenerator();
   private final CountingBank bank = new CountingBank();
-  private final List<PaymentState> reported = Collections.synchronizedList(new ArrayList<>());
+  private final RecordingPaymentMonitor monitor = new RecordingPaymentMonitor();
 
   private final IdempotentPaymentService service =
       new IdempotentPaymentService(
-          new ProcessPaymentService(bank, payments, ids, reported::add, Clock.systemUTC()),
+          new ProcessPaymentService(bank, payments, ids, monitor, Clock.systemUTC()),
           store,
           fingerprinter,
           payments,
-          ids);
+          ids,
+          monitor);
 
   @ParameterizedTest(name = "{0} -> {1}")
   @CsvSource({
@@ -75,7 +76,8 @@ class IdempotentPaymentServiceTest {
     assertThat(repeat.id()).isEqualTo(first.id());
     assertThat(repeat.state()).isEqualTo(expectedState);
     assertThat(bank.calls).isEqualTo(1);
-    assertThat(reported).containsExactly(expectedState);
+    assertThat(monitor.events())
+        .containsExactly("started", "finished " + expectedState, "repeated SAME_OUTCOME");
   }
 
   @Test
@@ -94,6 +96,12 @@ class IdempotentPaymentServiceTest {
     assertThat(repeats)
         .extracting(Object::getClass)
         .containsExactly(PaymentInProgressException.class, IdempotencyKeyReusedException.class);
+    assertThat(monitor.events())
+        .containsExactly(
+            "started",
+            "repeated STILL_IN_PROGRESS",
+            "repeated DIFFERENT_DETAILS",
+            "finished AUTHORIZED");
     assertThat(bank.calls).isEqualTo(1);
   }
 

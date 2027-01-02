@@ -6,6 +6,8 @@ import com.checkout.payment.gateway.application.port.IdempotencyClaim;
 import com.checkout.payment.gateway.application.port.IdempotencyStore;
 import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.application.port.PaymentIdGenerator;
+import com.checkout.payment.gateway.application.port.PaymentMonitor;
+import com.checkout.payment.gateway.application.port.RepeatAnswer;
 import com.checkout.payment.gateway.domain.aggregate.Payment;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
@@ -13,6 +15,7 @@ import com.checkout.payment.gateway.domain.valueobject.CardDetails;
 import com.checkout.payment.gateway.domain.valueobject.IdempotencyKey;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
+import java.util.Optional;
 
 /** One key means one payment, and the bank is asked at most once for it. */
 public class IdempotentPaymentService {
@@ -22,18 +25,21 @@ public class IdempotentPaymentService {
   private final PaymentDetailsFingerprinter fingerprinter;
   private final PaymentRepository payments;
   private final PaymentIdGenerator ids;
+  private final PaymentMonitor monitor;
 
   public IdempotentPaymentService(
       ProcessPaymentService processPayment,
       IdempotencyStore store,
       PaymentDetailsFingerprinter fingerprinter,
       PaymentRepository payments,
-      PaymentIdGenerator ids) {
+      PaymentIdGenerator ids,
+      PaymentMonitor monitor) {
     this.processPayment = processPayment;
     this.store = store;
     this.fingerprinter = fingerprinter;
     this.payments = payments;
     this.ids = ids;
+    this.monitor = monitor;
   }
 
   /**
@@ -46,7 +52,10 @@ public class IdempotentPaymentService {
       case CLAIMED ->
           processPayment.askBank(openOrRelease(key, claim.paymentId(), card, money), card, money);
       case TAKEN_WITH_SAME_DETAILS -> outcomeOf(claim.paymentId());
-      case TAKEN_WITH_DIFFERENT_DETAILS -> throw new IdempotencyKeyReusedException();
+      case TAKEN_WITH_DIFFERENT_DETAILS -> {
+        monitor.repeated(claim.paymentId(), RepeatAnswer.DIFFERENT_DETAILS);
+        throw new IdempotencyKeyReusedException();
+      }
     };
   }
 
@@ -66,9 +75,10 @@ public class IdempotentPaymentService {
 
   /** Read from the payment itself, so there is no second copy of the result to keep in step. */
   private Payment outcomeOf(PaymentId id) {
-    return payments
-        .findById(id)
-        .filter(payment -> payment.state() != PaymentState.PENDING)
-        .orElseThrow(() -> new PaymentInProgressException(id));
+    Optional<Payment> finished =
+        payments.findById(id).filter(payment -> payment.state() != PaymentState.PENDING);
+    monitor.repeated(
+        id, finished.isPresent() ? RepeatAnswer.SAME_OUTCOME : RepeatAnswer.STILL_IN_PROGRESS);
+    return finished.orElseThrow(() -> new PaymentInProgressException(id));
   }
 }
