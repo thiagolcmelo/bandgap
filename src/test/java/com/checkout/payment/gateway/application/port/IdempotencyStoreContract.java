@@ -86,6 +86,23 @@ public abstract class IdempotencyStoreContract {
         .containsOnly(claims.get(0).paymentId());
   }
 
+  /** A claim can find the key taken, and then gone when it looks for the owner. */
+  @RepeatedTest(REPETITIONS)
+  void keyCanBeClaimedWhileOthersReleaseIt() throws Exception {
+    List<IdempotencyClaim> claims =
+        Concurrently.run(
+            COMPETING_THREADS,
+            i -> {
+              PaymentId paymentId = newPaymentId();
+              IdempotencyClaim claim = store().claim(key, REQUEST, paymentId);
+              store().release(key, paymentId);
+              return claim;
+            });
+
+    assertThat(claims).extracting(IdempotencyClaim::outcome).contains(ClaimOutcome.CLAIMED);
+    assertThat(store().claim(key, REQUEST, owner).outcome()).isEqualTo(ClaimOutcome.CLAIMED);
+  }
+
   private static PaymentId newPaymentId() {
     return new PaymentId(UUID.randomUUID());
   }

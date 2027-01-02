@@ -1,5 +1,6 @@
 package com.checkout.payment.gateway.infrastructure;
 
+import static com.checkout.payment.gateway.infrastructure.jooq.Tables.IDEMPOTENCY_KEYS;
 import static com.checkout.payment.gateway.infrastructure.jooq.Tables.PAYMENTS;
 import static com.checkout.payment.gateway.infrastructure.jooq.Tables.PAYMENT_TRANSITIONS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,6 +45,8 @@ class PaymentTablesTest {
     assertThat(fieldsOf(PAYMENTS)).containsExactlyInAnyOrderElementsOf(columnsOf("payments"));
     assertThat(fieldsOf(PAYMENT_TRANSITIONS))
         .containsExactlyInAnyOrderElementsOf(columnsOf("payment_transitions"));
+    assertThat(fieldsOf(IDEMPOTENCY_KEYS))
+        .containsExactlyInAnyOrderElementsOf(columnsOf("idempotency_keys"));
   }
 
   @Test
