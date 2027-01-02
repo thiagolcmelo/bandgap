@@ -8,6 +8,7 @@ import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.domain.exception.InvalidPaymentException;
 import com.checkout.payment.gateway.model.ErrorResponse;
 import com.checkout.payment.gateway.model.FieldViolation;
+import com.checkout.payment.gateway.model.PaymentInProgressResponse;
 import com.checkout.payment.gateway.model.RejectedPaymentResponse;
 import com.checkout.payment.gateway.model.UnknownOutcomeResponse;
 import java.util.List;
@@ -69,8 +70,10 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
   }
 
   @ExceptionHandler(PaymentInProgressException.class)
-  public ResponseEntity<ErrorResponse> handleInProgress(PaymentInProgressException ex) {
-    return new ResponseEntity<>(new ErrorResponse(ex.getMessage()), HttpStatus.CONFLICT);
+  public ResponseEntity<PaymentInProgressResponse> handleInProgress(PaymentInProgressException ex) {
+    return new ResponseEntity<>(
+        new PaymentInProgressResponse(ex.paymentId().value(), ex.getMessage()),
+        HttpStatus.CONFLICT);
   }
 
   @ExceptionHandler(IdempotencyKeyReusedException.class)

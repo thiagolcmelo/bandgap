@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,6 +21,7 @@ import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.fixtures.PaymentRequestJson;
 import com.checkout.payment.gateway.fixtures.PaymentRequestJson.Field;
+import com.jayway.jsonpath.JsonPath;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -95,13 +97,15 @@ class IdempotencyApiTest {
               return BankOutcome.AUTHORIZED;
             });
 
-    pay(key, VALID).andExpect(status().isCreated());
+    MockHttpServletResponse first =
+        pay(key, VALID).andExpect(status().isCreated()).andReturn().getResponse();
 
     assertThat(meanwhile)
         .extracting(MockHttpServletResponse::getStatus)
         .containsExactly(HttpStatus.CONFLICT.value(), HttpStatus.UNPROCESSABLE_CONTENT.value());
     assertThat(meanwhile.get(0).getContentAsString()).contains(IN_PROGRESS);
-    assertThat(meanwhile.get(1).getContentAsString()).contains(KEY_REUSED);
+    assertThat(idIn(meanwhile.get(0))).isEqualTo(idIn(first));
+    assertThat(meanwhile.get(1).getContentAsString()).contains(KEY_REUSED).doesNotContain("\"id\"");
     verify(bank, times(1)).authorize(any(), any());
   }
 
@@ -180,10 +184,12 @@ class IdempotencyApiTest {
         .doThrow(new IllegalStateException("could not save"))
         .when(payments)
         .save(any());
-    pay(key, VALID).andExpect(status().isGatewayTimeout());
+    String id =
+        idIn(pay(key, VALID).andExpect(status().isGatewayTimeout()).andReturn().getResponse());
 
     pay(key, VALID)
         .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.id").value(id))
         .andExpect(jsonPath("$.message").value(IN_PROGRESS));
     verify(bank, times(1)).authorize(any(), any());
   }
@@ -212,6 +218,28 @@ class IdempotencyApiTest {
     pay("", PaymentRequestJson.valid().with(Field.AMOUNT, 0).camelCase())
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[*].field").value(contains(KEY_HEADER, "amount")));
+  }
+
+  @Test
+  void idInThe409FindsThePayment() throws Exception {
+    List<MockHttpServletResponse> lookups = new ArrayList<>();
+    when(bank.authorize(any(), any()))
+        .thenAnswer(
+            call -> {
+              String id = idIn(pay(key, VALID).andReturn().getResponse());
+              lookups.add(mvc.perform(get(PAYMENT_PATH + "/" + id)).andReturn().getResponse());
+              return BankOutcome.AUTHORIZED;
+            });
+
+    pay(key, VALID).andExpect(status().isCreated());
+
+    assertThat(lookups)
+        .extracting(MockHttpServletResponse::getStatus)
+        .containsExactly(HttpStatus.OK.value());
+  }
+
+  private static String idIn(MockHttpServletResponse response) throws Exception {
+    return JsonPath.read(response.getContentAsString(), "$.id");
   }
 
   private void bankAuthorizes() {

@@ -256,7 +256,7 @@ The key is optional. Without one, two identical requests are two payments.
 | Was authorized or declined | The same `201`, body and `Location` |
 | Has an unknown outcome | The same `504` and `id` |
 | Failed, so nobody was charged | The same `502`. To try again, use a new key |
-| Is still in progress | `409`. Try again shortly |
+| Is still in progress | `409` with the `id`. Try again shortly, or look the payment up |
 | Was for a different payment | `422` |
 | Was rejected, or failed before the bank was asked with a `500` | A fresh attempt, as the key was not used up |
 
