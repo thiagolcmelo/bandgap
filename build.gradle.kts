@@ -93,4 +93,6 @@ spotless {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // The tests need no database of yours, whatever application.properties says.
+    environment("PERSISTENCE_STORE", "in-memory")
 }

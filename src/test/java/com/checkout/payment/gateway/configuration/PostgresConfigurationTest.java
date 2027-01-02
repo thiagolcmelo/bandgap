@@ -18,9 +18,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -28,10 +32,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Starts and stops the whole application with its payments in Postgres, as a restart would. */
 @Testcontainers(disabledWithoutDocker = true)
+@ExtendWith(OutputCaptureExtension.class)
 class PostgresConfigurationTest {
 
   private static final String BANK_PATH = "/payments";
-  private static final String SECRET = "dGhpcyBpcyBub3QgYSBzZWNyZXQsIG9ubHkgYSB0ZXN0";
+  private static final String SECRET =
+      "--idempotency.fingerprint-secret=dGhpcyBpcyBub3QgYSBzZWNyZXQsIG9ubHkgYSB0ZXN0";
+  private static final String SECRET_WARNING = "set IDEMPOTENCY_FINGERPRINT_SECRET";
 
   @RegisterExtension
   static final WireMockExtension BANK =
@@ -62,23 +69,40 @@ class PostgresConfigurationTest {
     BANK.verify(1, postRequestedFor(urlEqualTo(BANK_PATH)));
   }
 
+  @Test
+  void publicSecretIsUsedWithAWarning(CapturedOutput output) {
+    start().close();
+
+    assertThat(output).contains(SECRET_WARNING);
+  }
+
+  @Test
+  void ownSecretIsUsedWithoutAWarning(CapturedOutput output) {
+    start(SECRET).close();
+
+    assertThat(output).doesNotContain(SECRET_WARNING);
+  }
+
   /** In memory a random secret is fine, but here it would break every repeat after a restart. */
   @Test
-  void applicationDoesNotStartWithoutAFingerprintSecret() {
-    assertThatThrownBy(() -> start(""))
+  void applicationDoesNotStartWithAnEmptyFingerprintSecret() {
+    assertThatThrownBy(() -> start("--idempotency.fingerprint-secret="))
         .hasStackTraceContaining("The fingerprint secret must be at least 32 bytes in Base64");
   }
 
-  private static ConfigurableApplicationContext start(String fingerprintSecret) {
+  private static ConfigurableApplicationContext start(String... settings) {
     return new SpringApplicationBuilder(PaymentGatewayApplication.class)
         .run(
-            "--server.port=0",
-            "--persistence.store=postgres",
-            "--bank.url=" + BANK.baseUrl(),
-            "--spring.datasource.url=" + TestPostgres.dataSource().getUrl(),
-            "--spring.datasource.username=" + TestPostgres.dataSource().getUsername(),
-            "--spring.datasource.password=" + TestPostgres.dataSource().getPassword(),
-            "--idempotency.fingerprint-secret=" + fingerprintSecret);
+            Stream.concat(
+                    Stream.of(
+                        "--server.port=0",
+                        "--persistence.store=postgres",
+                        "--bank.url=" + BANK.baseUrl(),
+                        "--spring.datasource.url=" + TestPostgres.dataSource().getUrl(),
+                        "--spring.datasource.username=" + TestPostgres.dataSource().getUsername(),
+                        "--spring.datasource.password=" + TestPostgres.dataSource().getPassword()),
+                    Stream.of(settings))
+                .toArray(String[]::new));
   }
 
   private HttpResponse<String> pay(ConfigurableApplicationContext application, String key)

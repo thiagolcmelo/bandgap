@@ -14,7 +14,7 @@ services:
         target: /imposters
 
   # Ours, and started only on request: docker compose --profile app up -d --wait
-  gateway:
+  gateway: &gateway
     profiles: [app]
     # Downloaded from Docker Hub, or built from this folder if it isn't there.
     image: thiagolcmelo/bandgap:latest
@@ -30,6 +30,40 @@ services:
       - bank_simulator
     # Longer than the slowest payment, so that one in progress can finish.
     stop_grace_period: 35s
+
+  # The same gateway, with its payments in Postgres: docker compose --profile postgres up -d --wait
+  gateway-postgres:
+    <<: *gateway
+    profiles: [postgres]
+    environment:
+      BANK_URL: http://bank-simulator:8080
+      PERSISTENCE_STORE: postgres
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/gateway
+    depends_on:
+      bank_simulator:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+  # Only the database: docker compose up -d --wait postgres
+  # Stopping it with "docker compose --profile postgres down" keeps the payments. Add -v to delete them.
+  postgres:
+    profiles: [postgres]
+    image: postgres:18.7-alpine
+    # Only this machine can reach it. 5433, because 5432 may already be taken by another Postgres.
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_DB: gateway
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: local-only
+    volumes:
+      - payments:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gateway"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
 
   # The dashboard, also only on request: docker compose --profile monitoring up -d --wait
   prometheus:
@@ -67,3 +101,6 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+
+volumes:
+  payments:

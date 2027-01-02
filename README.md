@@ -34,6 +34,58 @@ docker compose up -d bank_simulator
 Either way the API is on port 8090, with Swagger UI at
 <http://localhost:8090/swagger-ui/index.html>.
 
+### Keep payments in Postgres
+
+By default payments are in memory, and a restart forgets them. To keep them, start the database:
+
+```bash
+docker compose up -d --wait postgres
+```
+
+Then change one line in [`application.properties`](src/main/resources/application.properties), or set
+`PERSISTENCE_STORE=postgres`, and run the gateway as above. It creates its own tables.
+
+```properties
+persistence.store=postgres
+```
+
+**With Docker only,** this starts the gateway, the simulator and the database together. Stop the other
+gateway first, because both use port 8090:
+
+```bash
+docker compose --profile postgres up -d --wait --build
+```
+
+**To look inside,** open a SQL prompt, or connect to `localhost:5433` with the user `gateway` and the
+password `local-only`:
+
+```bash
+docker compose exec postgres psql -U gateway
+```
+
+This stops everything and keeps the payments. Add `-v` to delete them:
+
+```bash
+docker compose --profile postgres down
+```
+
+### Outside your own computer
+
+The database password and the fingerprint secret in this repository are public. With that secret, and a
+copy of the database, someone could find card numbers by trying them, so the gateway logs a warning
+while it is in use. Set these environment variables instead. No code or file changes:
+
+| Variable | Value |
+|---|---|
+| `PERSISTENCE_STORE` | `postgres` |
+| `SPRING_DATASOURCE_URL` | Such as `jdbc:postgresql://db.internal:5432/gateway` |
+| `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | From your secrets manager |
+| `IDEMPOTENCY_FINGERPRINT_SECRET` | From your secrets manager. Make it once with `openssl rand -base64 32` |
+
+A secrets manager, such as AWS Secrets Manager, Vault or a Kubernetes Secret, keeps the values, and the
+platform that runs the container passes them in as environment variables. Every instance needs the same
+fingerprint secret. If it changes, a repeat of an earlier payment gets a `422`.
+
 ## Try it
 
 The simulator decides by the last digit of the card number.
@@ -268,6 +320,7 @@ variable overrides each one, such as `BANK_URL` for `bank.url`.
 | Setting | Default | |
 |---|---|---|
 | `server.port` | `8090` | |
+| `persistence.store` | `in-memory` | Or `postgres`, with [its own settings](src/main/resources/persistence-postgres.properties) |
 | `bank.url` | `http://localhost:8080` | Java refuses host names with an underscore |
 | `bank.connect-timeout` | `2s` | |
 | `bank.read-timeout` | `10s` | After this the outcome is `Unknown` |
@@ -284,13 +337,13 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 
 - Nothing resolves an `Unknown` payment yet, or one left `Pending` because its outcome couldn't be
   saved.
-- Payments and idempotency keys are held in memory: a restart or a crash forgets them, even a payment
-  that is at the bank. Two instances don't share them.
+- By default, payments and idempotency keys are held in memory: a restart or a crash forgets them, even
+  a payment that is at the bank. Two instances don't share them. Postgres solves both.
 - There is no authentication, so all callers share the same keys.
 - Without an `Idempotency-Key`, retrying a request can charge twice.
 - A repeat with only the CVV changed counts as the same payment.
 - Anyone who can reach the API can read the metrics.
-- After a restart or a crash, even a repeat with the same key can charge twice.
+- In memory, even a repeat with the same key can charge twice after a restart or a crash.
 
 ## Next steps
 
