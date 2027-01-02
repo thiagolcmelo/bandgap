@@ -158,6 +158,52 @@ The same key with another amount is refused with `422`:
 curl -i localhost:8090/payment -H 'Idempotency-Key: order-1001' -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":999,"cvv":"123"}'
 ```
 
+### See it in the database
+
+With payments in Postgres, `make sql` opens a prompt. These queries only read.
+
+**The latest payments.** After each request, its payment is on top. A repeat with the same key adds
+none:
+
+```sql
+SELECT created_at, id, state, last_four, amount, currency FROM payments ORDER BY created_at DESC LIMIT 20;
+```
+
+**The story of the latest payment.** No rows means that it is still `PENDING`:
+
+```sql
+SELECT from_state, to_state, reason, actor, created_at FROM payment_transitions
+WHERE payment_id = (SELECT id FROM payments ORDER BY created_at DESC LIMIT 1) ORDER BY position;
+```
+
+**How many payments ended in each state:**
+
+```sql
+SELECT state, count(*) AS payments FROM payments GROUP BY state ORDER BY payments DESC;
+```
+
+**Which payment each `Idempotency-Key` belongs to:**
+
+```sql
+SELECT k.idempotency_key, k.payment_id, p.state FROM idempotency_keys k
+LEFT JOIN payments p ON p.id = k.payment_id ORDER BY k.created_at DESC LIMIT 20;
+```
+
+**How long the bank took,** slowest first. Freeze the bank to see 10 seconds here:
+
+```sql
+SELECT p.id, p.state, t.created_at - p.created_at AS bank_took FROM payments p
+JOIN payment_transitions t ON t.payment_id = p.id AND t.position = 0 ORDER BY bank_took DESC LIMIT 20;
+```
+
+**Payments that need a look,** because the shopper may have been charged and we don't know. One that is
+`PENDING` for over a minute lost its gateway on the way:
+
+```sql
+SELECT id, state, now() - created_at AS age FROM payments WHERE state = 'UNKNOWN'
+OR (state = 'PENDING' AND created_at < now() - interval '1 minute') ORDER BY created_at;
+```
+
 ## How it works
 
 The rules live in the middle and know nothing about HTTP, Spring or storage. Everything around them
