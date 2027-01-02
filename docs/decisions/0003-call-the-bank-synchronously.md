@@ -12,8 +12,7 @@ answers in one request.
 `POST /payment` calls the bank and answers with the outcome. There is no queue in between.
 
 Before the call, the payment is saved as `Pending`, so there is a record even if the answer never
-comes or can't be saved. Surviving a crash of the gateway itself needs a database, because today the
-records are in memory.
+comes or can't be saved. With [Postgres](0008-postgres.md) it also survives a crash of the gateway.
 
 ## Consequences
 
@@ -26,6 +25,8 @@ records are in memory.
 - **Put payments on a queue such as Kafka and answer `202`.** It absorbs peaks, but the merchant has
   to ask again or receive a callback, and the shopper still waits. A message delivered twice could
   also charge twice.
+- **Answer with an `id` at once and ask the bank later.** The merchant never waits, but we would have to
+  store the card number and the CVV until then. A crash after asking the bank is just as unclear.
 
 ## When to revisit
 
@@ -33,4 +34,4 @@ If the bank starts to answer later instead of at once.
 
 Events for what happens *after* a payment, such as telling other systems, are a good use of a queue.
 They are not built. The plan is to save them together with the payment and publish them afterwards
-(a transactional outbox), once there is a database.
+(a transactional outbox).

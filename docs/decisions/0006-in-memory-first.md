@@ -17,15 +17,15 @@ The storage is already safe with many threads:
 
 - Each payment carries the version it was read at. A save is refused if a newer one is stored, so of
   two writers exactly one wins and no history is lost.
-- The check and the write are one `ConcurrentHashMap.compute`. In a database they will be
+- The check and the write are one `ConcurrentHashMap.compute`. In Postgres they are
   `UPDATE ... WHERE id = ? AND version = ?`.
 
 ## Consequences
 
 - The core can be read and tested without Spring, a web server or a database.
-- A restart loses all payments and keys, and only one instance can run.
-- `PaymentRepositoryContract` and `IdempotencyStoreContract` describe what any storage must do. The
-  next one has to pass the same tests.
+- In memory, a restart loses all payments and keys, and only one instance can run.
+- `PaymentRepositoryContract` and `IdempotencyStoreContract` describe what any storage must do.
+  Postgres passes the same tests.
 
 ## Alternatives
 
@@ -36,4 +36,4 @@ The storage is already safe with many threads:
 
 ## When to revisit
 
-Next: Postgres is the first planned step.
+Done: see [Keep payments in Postgres when asked to](0008-postgres.md). In memory stays the default.
