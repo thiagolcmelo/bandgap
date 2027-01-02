@@ -41,6 +41,11 @@ public class PaymentMonitors implements PaymentMonitor {
     tell(monitor -> monitor.repeated(id, answer));
   }
 
+  @Override
+  public void gaveUpOn(PaymentId id) {
+    tell(monitor -> monitor.gaveUpOn(id));
+  }
+
   private void tell(Consumer<PaymentMonitor> event) {
     for (PaymentMonitor monitor : monitors) {
       try {

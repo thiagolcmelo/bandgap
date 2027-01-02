@@ -42,4 +42,13 @@ public class LoggingPaymentMonitor implements PaymentMonitor {
     MDC.put(PAYMENT_ID, id.value().toString());
     LOG.atInfo().addKeyValue("answer", answer).log("Payment {} repeated: {}", id.value(), answer);
   }
+
+  /** The job has no request whose end would clear the id, so this line carries it alone. */
+  @Override
+  public void gaveUpOn(PaymentId id) {
+    LOG.atWarn()
+        .addKeyValue(PAYMENT_ID, id.value())
+        .addKeyValue("state", PaymentState.UNKNOWN)
+        .log("Payment {} was stuck and is now UNKNOWN", id.value());
+  }
 }

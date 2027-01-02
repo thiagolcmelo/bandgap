@@ -54,6 +54,14 @@ class MicrometerPaymentMonitorTest {
     assertThat(registry.get("payments.outcome.not.saved").counter().count()).isEqualTo(1);
   }
 
+  @Test
+  void stuckPaymentIsCountedButIsNotAtTheBank() {
+    monitor.gaveUpOn(ID);
+
+    assertThat(registry.get("payments.given.up").counter().count()).isEqualTo(1);
+    assertThat(atTheBank()).isZero();
+  }
+
   private double count(String name, String tag, String value) {
     return registry.get(name).tag(tag, value).counter().count();
   }

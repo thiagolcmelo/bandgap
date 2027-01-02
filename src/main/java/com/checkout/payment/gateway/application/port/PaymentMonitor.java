@@ -17,4 +17,9 @@ public interface PaymentMonitor {
 
   /** A request came with a key that already belongs to this payment. The bank is not asked. */
   void repeated(PaymentId id, RepeatAnswer answer);
+
+  /**
+   * The payment was Pending for too long, so it is saved as Unknown. Somebody has to ask the bank.
+   */
+  void gaveUpOn(PaymentId id);
 }

@@ -1,13 +1,10 @@
 package com.checkout.payment.gateway.infrastructure;
 
 import static com.checkout.payment.gateway.infrastructure.jooq.Tables.PAYMENTS;
-import static org.jooq.impl.DSL.condition;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.min;
 
-import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -52,7 +49,6 @@ public class StuckPaymentsGauge {
     }
   }
 
-  /** The state is part of the query's text, or Postgres might not use the index on PENDING. */
   private Stuck read() {
     var oldestAge =
         field(
@@ -60,11 +56,7 @@ public class StuckPaymentsGauge {
     return database
         .select(count(), oldestAge)
         .from(PAYMENTS)
-        .where(PAYMENTS.STATE.eq(inline(PaymentState.PENDING.name())))
-        .and(
-            condition(
-                "{0} < now() - make_interval(secs => {1})",
-                PAYMENTS.CREATED_AT, stuckAfter.toSeconds()))
+        .where(PostgresStuckPayments.stuckFor(stuckAfter))
         .fetchSingle(row -> new Stuck(row.value1(), row.value2()));
   }
 

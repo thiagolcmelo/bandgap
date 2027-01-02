@@ -36,4 +36,9 @@ public final class RecordingPaymentMonitor implements PaymentMonitor {
   public void repeated(PaymentId id, RepeatAnswer answer) {
     events.add("repeated " + answer);
   }
+
+  @Override
+  public void gaveUpOn(PaymentId id) {
+    events.add("gave up");
+  }
 }
