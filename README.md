@@ -17,9 +17,10 @@ You need Docker. Java isn't needed, because the gateway is built and run in a co
 You can go from one to the other without stopping anything first. The first start takes a few minutes.
 
 The API is on port 8090, with Swagger UI at <http://localhost:8090/swagger-ui/index.html>.
+A dashboard is on <http://localhost:3000>.
 
-`make` alone lists every command, such as `make sql` to look inside the database, `make crash` to kill
-the gateway and start it again, and `make dashboard`.
+`make` alone lists every command, such as `make sql` to look inside the database, and `make crash` to
+kill the gateway and start it again.
 
 <details>
 <summary>Without <code>make</code></summary>
@@ -28,7 +29,7 @@ the gateway and start it again, and `make dashboard`.
 |---|---|
 | In memory | `docker compose --profile app up -d --wait` |
 | In Postgres | `docker compose --profile postgres up -d --wait` |
-| Stop | `docker compose --profile app --profile postgres --profile monitoring down` |
+| Stop | `docker compose --profile app --profile postgres down` |
 | Stop, and delete the payments | The same, with `--volumes` |
 
 Stop one before you start the other, because both use port 8090. These take the gateway from
@@ -38,7 +39,7 @@ Stop one before you start the other, because both use port 8090. These take the 
 
 ### Run the gateway from your editor
 
-This starts only the bank simulator and the database, and leaves port 8090 free:
+This starts everything except the gateway, and leaves port 8090 free:
 
 ```bash
 make dev
@@ -246,15 +247,9 @@ Watch `UNKNOWN`: each one may be a charge the merchant doesn't know about.
 
 ### See it on a dashboard
 
-With the gateway running, in Docker or with Gradle, this adds Prometheus, which collects those numbers,
-and Grafana, which draws them:
-
-```bash
-make dashboard
-```
-
-Open <http://localhost:3000>. There is no login, and only this machine can reach it. Payments show up
-within about 10 seconds, and the totals in the first row count from when the gateway last started.
+Prometheus collects those numbers and Grafana draws them. Open <http://localhost:3000>. There is no
+login, and only this machine can reach it. Payments show up within about 10 seconds, and the totals
+in the first row count from when the gateway last started.
 
 To see an unknown outcome, freeze the bank, send the **Authorized** payment from
 [Try it](#try-it) and wait 10 seconds for its `504`:
@@ -269,8 +264,6 @@ saturation, over the last minute) shows what that did to merchants. Then let the
 ```bash
 make resume-bank
 ```
-
-`make stop` stops the dashboard too.
 
 ## Test
 

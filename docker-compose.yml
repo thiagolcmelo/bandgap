@@ -65,9 +65,8 @@ services:
       timeout: 2s
       retries: 30
 
-  # The dashboard, also only on request: docker compose --profile monitoring up -d --wait
+  # The dashboard, always started, like the bank simulator: http://localhost:3000
   prometheus:
-    profiles: [monitoring]
     image: prom/prometheus:v3.17.0
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -75,7 +74,6 @@ services:
       - "host.docker.internal:host-gateway"
 
   grafana:
-    profiles: [monitoring]
     image: grafana/grafana:13.4.1
     # Anyone who opens it can look and nobody can change it, so only this machine can reach it.
     ports:

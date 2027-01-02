@@ -1,11 +1,11 @@
 # The commands for a demo. Run "make" to list them.
 
-COMPOSE := docker compose --profile app --profile postgres --profile monitoring
+COMPOSE := docker compose --profile app --profile postgres
 # Both use port 8090, so each start makes room first.
 STOP_GATEWAY := $(COMPOSE) rm --stop --force gateway gateway-postgres
 
 .DEFAULT_GOAL := help
-.PHONY: help memory postgres dev stop wipe crash pause-bank resume-bank sql logs dashboard
+.PHONY: help memory postgres dev stop wipe crash pause-bank resume-bank sql logs
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -18,9 +18,9 @@ postgres: ## Start everything, with payments in Postgres
 	$(STOP_GATEWAY)
 	docker compose --profile postgres up -d --wait --build
 
-dev: ## Start only the bank and the database, to run the gateway from your editor
+dev: ## Start everything except the gateway, to run that from your editor
 	$(STOP_GATEWAY)
-	docker compose up -d --wait bank_simulator postgres
+	docker compose up -d --wait bank_simulator prometheus grafana postgres
 
 stop: ## Stop everything, and keep the payments in Postgres
 	$(COMPOSE) down
@@ -43,6 +43,3 @@ sql: ## Open a SQL prompt on the payments
 
 logs: ## Follow the gateway's log
 	$(COMPOSE) logs --follow gateway gateway-postgres
-
-dashboard: ## Add Prometheus and Grafana
-	docker compose --profile monitoring up -d --wait
