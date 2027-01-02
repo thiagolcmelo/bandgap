@@ -25,7 +25,7 @@ postgres: ## Start everything, with payments in Postgres
 dev: ## Start everything except the gateway, to run that from your editor
 	$(STOP_GATEWAY)
 	@$(UNFREEZE_BANK)
-	docker compose up -d --wait bank_simulator prometheus grafana postgres
+	docker compose up -d --wait bank_simulator prometheus grafana postgres postgres-exporter
 
 stop: ## Stop everything, and keep the payments in Postgres
 	$(COMPOSE) down

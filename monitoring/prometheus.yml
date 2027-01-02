@@ -10,3 +10,8 @@ scrape_configs:
       # Port 8090 of this machine: the gateway is there both in Docker and when started with Gradle or
       # an IDE. One address for both, so that no payment is counted twice.
       - targets: ["host.docker.internal:8090"]
+
+  # Only there when Postgres is.
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]

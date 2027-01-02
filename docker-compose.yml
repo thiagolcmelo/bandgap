@@ -69,6 +69,19 @@ services:
       timeout: 2s
       retries: 30
 
+  # Lets Prometheus see inside Postgres.
+  postgres-exporter:
+    profiles: [postgres]
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    # Asking for the size of a table waits while it is locked, just when the numbers are needed most.
+    command: --no-collector.stat_user_tables
+    environment:
+      DATA_SOURCE_URI: postgres:5432/gateway?sslmode=disable
+      DATA_SOURCE_USER: gateway
+      DATA_SOURCE_PASS: local-only
+    depends_on:
+      - postgres
+
   # The dashboard, always started, like the bank simulator: http://localhost:3000
   prometheus:
     image: prom/prometheus:v3.17.0

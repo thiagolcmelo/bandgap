@@ -333,6 +333,7 @@ grep <payment id> logs/gateway.log
 | `payments_given_up_total` | Stuck payments that were moved to `UNKNOWN` |
 | `payments_stuck` | Payments `PENDING` for over a minute, with Postgres only |
 | `payments_stuck_oldest_age_seconds` | How long the oldest of those has been `PENDING` |
+| `payments_storage_seconds` | How long each storage `operation` takes, with Postgres only |
 | `http_client_requests_seconds` | How long the bank takes to answer |
 
 Watch `UNKNOWN` and the outcomes not saved: each one may be a charge the merchant doesn't know about.
@@ -368,6 +369,8 @@ stays red, the job is failing.
 busy threads wait for: the bank, a database connection, or anything else.
 
 **Paths** shows which requests come in and what they get, per path, and what merchants get wrong.
+
+**Postgres** shows how long each storage operation takes, and what the database itself is busy with.
 
 **Logs** shows warnings and errors over time, and the log itself.
 
