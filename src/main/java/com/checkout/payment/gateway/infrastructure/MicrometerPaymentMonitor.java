@@ -24,6 +24,7 @@ public class MicrometerPaymentMonitor implements PaymentMonitor {
   private final AtomicInteger atTheBank = new AtomicInteger();
   private final Counter started;
   private final Counter outcomeNotSaved;
+  private final Counter gaveUp;
   private final Map<PaymentState, Counter> finished = new EnumMap<>(PaymentState.class);
   private final Map<RepeatAnswer, Counter> repeated = new EnumMap<>(RepeatAnswer.class);
 
@@ -35,6 +36,10 @@ public class MicrometerPaymentMonitor implements PaymentMonitor {
     outcomeNotSaved =
         Counter.builder("payments.outcome.not.saved")
             .description("Payments whose bank outcome could not be saved")
+            .register(registry);
+    gaveUp =
+        Counter.builder("payments.given.up")
+            .description("Stuck payments that were moved to Unknown")
             .register(registry);
     Gauge.builder("payments.at.the.bank", atTheBank, AtomicInteger::get)
         .description("Payments waiting for the bank right now")
@@ -80,5 +85,11 @@ public class MicrometerPaymentMonitor implements PaymentMonitor {
   @Override
   public void repeated(PaymentId id, RepeatAnswer answer) {
     repeated.get(answer).increment();
+  }
+
+  /** It is not at the bank: the request that asked is long gone. */
+  @Override
+  public void gaveUpOn(PaymentId id) {
+    gaveUp.increment();
   }
 }

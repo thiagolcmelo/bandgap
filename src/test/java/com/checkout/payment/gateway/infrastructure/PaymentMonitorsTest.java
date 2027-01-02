@@ -31,9 +31,14 @@ class PaymentMonitorsTest {
     monitors.repeated(ID, RepeatAnswer.STILL_IN_PROGRESS);
     monitors.outcomeNotSaved(ID, BankOutcome.AUTHORIZED);
     monitors.finished(ID, PaymentState.AUTHORIZED);
+    monitors.gaveUpOn(ID);
 
     assertThat(working.events())
         .containsExactly(
-            "started", "repeated STILL_IN_PROGRESS", "not saved AUTHORIZED", "finished AUTHORIZED");
+            "started",
+            "repeated STILL_IN_PROGRESS",
+            "not saved AUTHORIZED",
+            "finished AUTHORIZED",
+            "gave up");
   }
 }
