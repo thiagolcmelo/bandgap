@@ -11,6 +11,7 @@ import com.checkout.payment.gateway.model.FieldViolation;
 import com.checkout.payment.gateway.model.PaymentInProgressResponse;
 import com.checkout.payment.gateway.model.RejectedPaymentResponse;
 import com.checkout.payment.gateway.model.UnknownOutcomeResponse;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -33,6 +34,16 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final Logger LOG = LoggerFactory.getLogger(CommonExceptionHandler.class);
+
+  private static final String REJECTED = "payments.rejected";
+  private static final String FIELD = "field";
+  private static final String WHOLE_REQUEST = "request";
+
+  private final MeterRegistry registry;
+
+  public CommonExceptionHandler(MeterRegistry registry) {
+    this.registry = registry;
+  }
 
   /** An unknown id is the caller's mistake, not ours, so it isn't an error in our log. */
   @ExceptionHandler(EventProcessingException.class)
@@ -90,11 +101,21 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
         new ErrorResponse("Something went wrong"), HttpStatus.INTERNAL_SERVER_ERROR);
   }
 
-  private static ResponseEntity<Object> rejected(String message, List<FieldViolation> violations) {
+  private ResponseEntity<Object> rejected(String message, List<FieldViolation> violations) {
+    countRejection(violations);
     LOG.info(
         "Payment rejected, fields {}", violations.stream().map(FieldViolation::field).toList());
     return new ResponseEntity<>(
         RejectedPaymentResponse.of(message, violations), HttpStatus.BAD_REQUEST);
+  }
+
+  /** A request we could not read at all has no field to blame. */
+  private void countRejection(List<FieldViolation> violations) {
+    if (violations.isEmpty()) {
+      registry.counter(REJECTED, FIELD, WHOLE_REQUEST).increment();
+    }
+    violations.forEach(
+        violation -> registry.counter(REJECTED, FIELD, violation.field()).increment());
   }
 
   @ExceptionHandler(BankUnavailableException.class)

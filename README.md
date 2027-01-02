@@ -325,6 +325,7 @@ grep <payment id> logs/gateway.log
 | `payments_finished_total` | Payments by `state`: `AUTHORIZED`, `DECLINED`, `FAILED` or `UNKNOWN` |
 | `payments_repeated_total` | Requests with a used key, by `answer`: `SAME_OUTCOME`, `STILL_IN_PROGRESS` or `DIFFERENT_DETAILS` |
 | `payments_outcome_not_saved_total` | The bank answered, but we couldn't save it |
+| `payments_rejected_total` | What was wrong with refused requests, by `field` (`request` if we could not read it) |
 | `payments_stuck` | Payments `PENDING` for over a minute, with Postgres only |
 | `payments_stuck_oldest_age_seconds` | How long the oldest of those has been `PENDING` |
 | `http_client_requests_seconds` | How long the bank takes to answer |
