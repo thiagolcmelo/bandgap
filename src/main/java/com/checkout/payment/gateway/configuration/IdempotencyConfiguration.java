@@ -7,9 +7,11 @@ import com.checkout.payment.gateway.infrastructure.InMemoryIdempotencyStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 
 /** Where idempotency keys are kept, and how requests are compared. */
 @Configuration
+@Profile("!postgres")
 public class IdempotencyConfiguration {
 
   @Bean
