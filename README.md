@@ -37,20 +37,40 @@ Stop one before you start the other, because both use port 8090. These take the 
 
 </details>
 
-### Run the gateway from your editor
+### Run the gateway from the sources
 
-This starts everything except the gateway, and leaves port 8090 free:
+`make dev` starts everything except the gateway: the bank simulator, Postgres and the dashboard. Leave
+it running while you work:
 
 ```bash
 make dev
 ```
 
-Then run `PaymentGatewayApplication` in your editor, or `./gradlew bootRun`. Gradle downloads Java 17 if
-it is missing. Payments are in memory. To keep them in Postgres, set `PERSISTENCE_STORE=postgres`, or
-change one line in [`application.properties`](src/main/resources/application.properties):
+Then start the gateway, with payments in memory:
+
+```bash
+./gradlew bootRun
+```
+
+Or with payments in Postgres:
+
+```bash
+PERSISTENCE_STORE=postgres ./gradlew bootRun
+```
+
+Stop it with Ctrl+C before you start the other. Gradle downloads Java 17 if it is missing. From an
+editor, run `PaymentGatewayApplication` instead. The default is one line in
+[`application.properties`](src/main/resources/application.properties):
 
 ```properties
-persistence.store=postgres
+persistence.store=in-memory
+```
+
+`make stop` stops the rest. `make crash` and `make logs` are for the gateway in Docker. To kill this one
+as a crash would:
+
+```bash
+kill -9 $(lsof -ti tcp:8090 -sTCP:LISTEN)
 ```
 
 The gateway creates its own tables when it starts. A database tool can connect to the database
