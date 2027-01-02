@@ -307,8 +307,12 @@ are logged without their messages, because those can quote a card number.
 
 ### Logs
 
-With `./gradlew bootRun`, the gateway also writes its log to `logs/gateway.log`, one JSON object per line.
-Every line about a payment has its `paymentId`, so this shows its whole story:
+The dashboard has the gateway's log in its last row. Paste a payment's `id` into the box at the top to
+read only that payment's story.
+
+Loki keeps the log, and Alloy brings it there from a file, so the gateway works the same without them.
+With `./gradlew bootRun` that file is `logs/gateway.log`, one JSON object per line, and it can also be read
+without the dashboard:
 
 ```
 grep <payment id> logs/gateway.log
@@ -360,6 +364,8 @@ bank, send a payment, kill the gateway before the `504`, start it again and wait
 busy threads wait for: the bank, a database connection, or anything else.
 
 **Paths** shows which requests come in and what they get, per path, and what merchants get wrong.
+
+**Logs** shows warnings and errors over time, and the log itself.
 
 For questions the dashboard doesn't answer, open **Explore** in the menu and type a query, such as
 payments per outcome in the last five minutes:
@@ -431,7 +437,6 @@ Planned, in this order:
 
 1. Authentication, with keys that belong to a merchant
 2. A job that finds payments stuck in `Pending` and marks them for follow-up
-3. Logs in Grafana, next to the metrics
 
 ## Decisions
 
