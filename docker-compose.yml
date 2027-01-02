@@ -23,6 +23,9 @@ services:
       - "8090:8090"
     environment:
       BANK_URL: http://bank-simulator:8080
+      LOGGING_FILE_NAME: /logs/gateway.log
+    volumes:
+      - logs:/logs
     # Java refuses host names with an underscore, so the simulator gets another name here.
     links:
       - bank_simulator:bank-simulator
@@ -37,6 +40,7 @@ services:
     profiles: [postgres]
     environment:
       BANK_URL: http://bank-simulator:8080
+      LOGGING_FILE_NAME: /logs/gateway.log
       PERSISTENCE_STORE: postgres
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/gateway
     depends_on:
@@ -73,6 +77,24 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  # Keeps the gateway's log, for the dashboard to search.
+  loki:
+    image: grafana/loki:3.7.11
+    command: -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
+
+  # Reads the log file and sends it to Loki, so the gateway doesn't depend on either.
+  alloy:
+    image: grafana/alloy:v1.23.0
+    command: run --disable-reporting --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - logs:/logs/docker:ro
+      - ./logs:/logs/gradle:ro
+    depends_on:
+      - loki
+
   grafana:
     image: grafana/grafana:13.4.1
     # Anyone who opens it can also query and edit, so only this machine can reach it.
@@ -94,6 +116,8 @@ services:
       - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
     depends_on:
       - prometheus
+      - loki
+      - alloy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/health"]
       interval: 2s
@@ -102,3 +126,4 @@ services:
 
 volumes:
   payments:
+  logs:
