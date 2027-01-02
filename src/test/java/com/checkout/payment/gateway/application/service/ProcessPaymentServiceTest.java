@@ -24,13 +24,13 @@ import com.checkout.payment.gateway.domain.valueobject.ExpiryDate;
 import com.checkout.payment.gateway.domain.valueobject.Money;
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.checkout.payment.gateway.fixtures.Concurrently;
+import com.checkout.payment.gateway.fixtures.RecordingPaymentMonitor;
 import com.checkout.payment.gateway.infrastructure.InMemoryPaymentRepository;
 import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,7 @@ class ProcessPaymentServiceTest {
   private static final Money MONEY = new Money(100, Currency.GBP);
   private static final int MANY_PAYMENTS = 200;
   private static final PaymentId ID = new PaymentId(UUID.randomUUID());
-  private final List<PaymentState> reported = Collections.synchronizedList(new ArrayList<>());
+  private final RecordingPaymentMonitor monitor = new RecordingPaymentMonitor();
 
   private final InMemoryPaymentRepository payments = new InMemoryPaymentRepository();
 
@@ -160,7 +160,7 @@ class ProcessPaymentServiceTest {
             })
         .hasCauseInstanceOf(StalePaymentException.class);
     assertThat(payments.findById(ID)).map(Payment::state).contains(PaymentState.UNKNOWN);
-    assertThat(reported).isEmpty();
+    assertThat(monitor.events()).containsExactly("started", "not saved " + outcome);
   }
 
   /** Card numbers can't tell the payments apart once stored, so the amount does. */
@@ -170,8 +170,7 @@ class ProcessPaymentServiceTest {
     AcquiringBank bank = (c, m) -> outcomes[(int) (m.amount() % outcomes.length)];
     Clock clock = Clock.fixed(Instant.parse(MID_JUNE), ZoneOffset.UTC);
     ProcessPaymentService service =
-        new ProcessPaymentService(
-            bank, payments, new UuidV7PaymentIdGenerator(), reported::add, clock);
+        new ProcessPaymentService(bank, payments, new UuidV7PaymentIdGenerator(), monitor, clock);
 
     List<Payment> processed =
         Concurrently.run(
@@ -211,7 +210,7 @@ class ProcessPaymentServiceTest {
         .hasCause(bug);
 
     assertThat(payments.findById(ID)).map(Payment::state).contains(PaymentState.UNKNOWN);
-    assertThat(reported).containsExactly(PaymentState.UNKNOWN);
+    assertThat(monitor.events()).containsExactly("started", "finished UNKNOWN");
   }
 
   @ParameterizedTest
@@ -221,15 +220,15 @@ class ProcessPaymentServiceTest {
     "NOT_PROCESSED, FAILED",
     "UNKNOWN, UNKNOWN",
   })
-  void finalStateIsReportedOnce(BankOutcome outcome, PaymentState expected) {
+  void startAndFinalStateAreReportedOnce(BankOutcome outcome, PaymentState expected) {
     serviceAt(MID_JUNE, (c, m) -> outcome).handle(card(VALID_EXPIRY), MONEY);
 
-    assertThat(reported).containsExactly(expected);
+    assertThat(monitor.events()).containsExactly("started", "finished " + expected);
   }
 
   private ProcessPaymentService serviceAt(String now, AcquiringBank bank) {
     Clock clock = Clock.fixed(Instant.parse(now), ZoneOffset.UTC);
-    return new ProcessPaymentService(bank, payments, () -> ID, reported::add, clock);
+    return new ProcessPaymentService(bank, payments, () -> ID, monitor, clock);
   }
 
   private static CardDetails card(ExpiryDate expiry) {

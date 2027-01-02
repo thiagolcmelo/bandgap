@@ -56,6 +56,7 @@ public class ProcessPaymentService {
 
   /** From here on the shopper may be charged, whatever happens. */
   Payment askBank(Payment payment, CardDetails card, Money money) {
+    monitor.started(payment.id());
     BankOutcome outcome;
     try {
       outcome = bank.authorize(card, money);
@@ -73,6 +74,7 @@ public class ProcessPaymentService {
     try {
       return payments.save(payment);
     } catch (RuntimeException e) {
+      monitor.outcomeNotSaved(payment.id(), outcome);
       throw new OutcomeNotSavedException(payment.id(), outcome, e);
     }
   }
@@ -99,7 +101,7 @@ public class ProcessPaymentService {
     payment.transitionTo(
         stateAfter(outcome), reasonFor(outcome), TransitionActor.PAYMENT_PROCESSING);
     Payment saved = saveOutcome(payment, outcome);
-    monitor.finished(saved.state());
+    monitor.finished(saved.id(), saved.state());
     return saved;
   }
 }

@@ -307,9 +307,18 @@ are logged without their messages, because those can quote a card number.
 
 ### Metrics
 
-`GET /actuator/prometheus` shows how many payments ended as `AUTHORIZED`, `DECLINED`, `FAILED` and
-`UNKNOWN` (`payments_finished_total`), and how long the bank takes to answer (`http_client_requests_seconds`).
-Watch `UNKNOWN`: each one may be a charge the merchant doesn't know about.
+`GET /actuator/prometheus` shows what happens to payments:
+
+| Metric | Counts |
+|---|---|
+| `payments_started_total` | Payments saved before asking the bank |
+| `payments_at_the_bank` | Payments waiting for the bank right now |
+| `payments_finished_total` | Payments by `state`: `AUTHORIZED`, `DECLINED`, `FAILED` or `UNKNOWN` |
+| `payments_repeated_total` | Requests with a used key, by `answer`: `SAME_OUTCOME`, `STILL_IN_PROGRESS` or `DIFFERENT_DETAILS` |
+| `payments_outcome_not_saved_total` | The bank answered, but we couldn't save it |
+| `http_client_requests_seconds` | How long the bank takes to answer |
+
+Watch `UNKNOWN` and the outcomes not saved: each one may be a charge the merchant doesn't know about.
 
 ### See it on a dashboard
 
