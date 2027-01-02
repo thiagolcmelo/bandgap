@@ -6,68 +6,55 @@ the merchant look the payment up later. It is built from Checkout.com's
 
 ## Run it
 
-**With Docker only.** No Java needed:
+You need Docker. Java isn't needed, because the gateway is built and run in a container.
+
+| | Payments in memory | Payments in Postgres |
+|---|---|---|
+| Start everything | `make memory` | `make postgres` |
+| Stop everything | `make stop` | `make stop`, which keeps the payments |
+| Start from scratch | `make memory` | `make wipe`, then `make postgres` |
+
+You can go from one to the other without stopping anything first. The first start takes a few minutes.
+
+The API is on port 8090, with Swagger UI at <http://localhost:8090/swagger-ui/index.html>.
+A dashboard is on <http://localhost:3000>.
+
+`make` alone lists every command, such as `make sql` to look inside the database, and `make crash` to
+kill the gateway and start it again.
+
+<details>
+<summary>Without <code>make</code></summary>
+
+| | |
+|---|---|
+| In memory | `docker compose --profile app up -d --wait` |
+| In Postgres | `docker compose --profile postgres up -d --wait` |
+| Stop | `docker compose --profile app --profile postgres down` |
+| Stop, and delete the payments | The same, with `--volumes` |
+
+Stop one before you start the other, because both use port 8090. These take the gateway from
+[Docker Hub](https://hub.docker.com/r/thiagolcmelo/bandgap). Add `--build` to build it from this folder.
+
+</details>
+
+### Run the gateway from your editor
+
+This starts everything except the gateway, and leaves port 8090 free:
 
 ```bash
-docker compose --profile app up -d --wait
+make dev
 ```
 
-The gateway comes from [Docker Hub](https://hub.docker.com/r/thiagolcmelo/bandgap), or is built here
-if it can't be downloaded. Once downloaded it is kept, so `docker compose --profile app pull` gets a
-newer one. This stops everything:
-
-```bash
-docker compose --profile app down
-```
-
-**Or the template's way**, with Docker for the bank simulator and a JDK for the gateway. Gradle
-downloads Java 17 if it is missing:
-
-```bash
-docker compose up -d bank_simulator
-```
-
-```bash
-./gradlew bootRun
-```
-
-Either way the API is on port 8090, with Swagger UI at
-<http://localhost:8090/swagger-ui/index.html>.
-
-### Keep payments in Postgres
-
-By default payments are in memory, and a restart forgets them. To keep them, start the database:
-
-```bash
-docker compose up -d --wait postgres
-```
-
-Then change one line in [`application.properties`](src/main/resources/application.properties), or set
-`PERSISTENCE_STORE=postgres`, and run the gateway as above. It creates its own tables.
+Then run `PaymentGatewayApplication` in your editor, or `./gradlew bootRun`. Gradle downloads Java 17 if
+it is missing. Payments are in memory. To keep them in Postgres, set `PERSISTENCE_STORE=postgres`, or
+change one line in [`application.properties`](src/main/resources/application.properties):
 
 ```properties
 persistence.store=postgres
 ```
 
-**With Docker only,** this starts the gateway, the simulator and the database together. Stop the other
-gateway first, because both use port 8090:
-
-```bash
-docker compose --profile postgres up -d --wait --build
-```
-
-**To look inside,** open a SQL prompt, or connect to `localhost:5433` with the user `gateway` and the
-password `local-only`:
-
-```bash
-docker compose exec postgres psql -U gateway
-```
-
-This stops everything and keeps the payments. Add `-v` to delete them:
-
-```bash
-docker compose --profile postgres down
-```
+The gateway creates its own tables when it starts. A database tool can connect to the database
+`gateway` on `localhost:5433`, with the user `gateway` and the password `local-only`.
 
 ### Outside your own computer
 
@@ -136,7 +123,7 @@ curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNum
 **Unknown.** Freeze the bank, so that it never answers. The payment then takes 10 seconds:
 
 ```bash
-docker pause bank_simulator
+make pause-bank
 ```
 
 ```bash
@@ -144,7 +131,7 @@ curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNum
 ```
 
 ```bash
-docker unpause bank_simulator
+make resume-bank
 ```
 
 `504`, with an `id` to look up later:
@@ -169,6 +156,52 @@ The same key with another amount is refused with `422`:
 
 ```bash
 curl -i localhost:8090/payment -H 'Idempotency-Key: order-1001' -H 'Content-Type: application/json' -d '{"cardNumber":"2222405343248877","expiryMonth":4,"expiryYear":2030,"currency":"GBP","amount":999,"cvv":"123"}'
+```
+
+### See it in the database
+
+With payments in Postgres, `make sql` opens a prompt. These queries only read.
+
+**The latest payments.** After each request, its payment is on top. A repeat with the same key adds
+none:
+
+```sql
+SELECT created_at, id, state, last_four, amount, currency FROM payments ORDER BY created_at DESC LIMIT 20;
+```
+
+**The story of the latest payment.** No rows means that it is still `PENDING`:
+
+```sql
+SELECT from_state, to_state, reason, actor, created_at FROM payment_transitions
+WHERE payment_id = (SELECT id FROM payments ORDER BY created_at DESC LIMIT 1) ORDER BY position;
+```
+
+**How many payments ended in each state:**
+
+```sql
+SELECT state, count(*) AS payments FROM payments GROUP BY state ORDER BY payments DESC;
+```
+
+**Which payment each `Idempotency-Key` belongs to:**
+
+```sql
+SELECT k.idempotency_key, k.payment_id, p.state FROM idempotency_keys k
+LEFT JOIN payments p ON p.id = k.payment_id ORDER BY k.created_at DESC LIMIT 20;
+```
+
+**How long the bank took,** slowest first. Freeze the bank to see 10 seconds here:
+
+```sql
+SELECT p.id, p.state, t.created_at - p.created_at AS bank_took FROM payments p
+JOIN payment_transitions t ON t.payment_id = p.id AND t.position = 0 ORDER BY bank_took DESC LIMIT 20;
+```
+
+**Payments that need a look,** because the shopper may have been charged and we don't know. One that is
+`PENDING` for over a minute lost its gateway on the way:
+
+```sql
+SELECT id, state, now() - created_at AS age FROM payments WHERE state = 'UNKNOWN'
+OR (state = 'PENDING' AND created_at < now() - interval '1 minute') ORDER BY created_at;
 ```
 
 ## How it works
@@ -260,34 +293,29 @@ Watch `UNKNOWN`: each one may be a charge the merchant doesn't know about.
 
 ### See it on a dashboard
 
-With the gateway running, in Docker or with Gradle, this adds Prometheus, which collects those numbers,
-and Grafana, which draws them:
-
-```bash
-docker compose --profile monitoring up -d --wait
-```
-
-Open <http://localhost:3000>. There is no login, and only this machine can reach it. Payments show up
-within about 10 seconds, and the totals in the first row count from when the gateway last started.
+Prometheus collects those numbers and Grafana draws them. Open <http://localhost:3000>. There is no
+login, and only this machine can reach it. Payments show up within about 10 seconds, and the totals
+in the first row count from when the gateway last started.
 
 To see an unknown outcome, freeze the bank, send the **Authorized** payment from
 [Try it](#try-it) and wait 10 seconds for its `504`:
 
 ```bash
-docker pause bank_simulator
+make pause-bank
 ```
 
 "Unknown outcomes" turns red, and the **Golden signals** row (traffic, errors, latency and
 saturation, over the last minute) shows what that did to merchants. Then let the bank answer again:
 
 ```bash
-docker unpause bank_simulator
+make resume-bank
 ```
 
-This stops everything that runs in Docker, the bank simulator included:
+For questions the dashboard doesn't answer, open **Explore** in the menu and type a query, such as
+payments per outcome in the last five minutes:
 
-```bash
-docker compose --profile app --profile monitoring down
+```promql
+sum by (state) (increase(payments_finished_total[5m]))
 ```
 
 ## Test
