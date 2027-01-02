@@ -265,6 +265,13 @@ saturation, over the last minute) shows what that did to merchants. Then let the
 make resume-bank
 ```
 
+For questions the dashboard doesn't answer, open **Explore** in the menu and type a query, such as
+payments per outcome in the last five minutes:
+
+```promql
+sum by (state) (increase(payments_finished_total[5m]))
+```
+
 ## Test
 
 ```bash
