@@ -325,6 +325,8 @@ grep <payment id> logs/gateway.log
 | `payments_finished_total` | Payments by `state`: `AUTHORIZED`, `DECLINED`, `FAILED` or `UNKNOWN` |
 | `payments_repeated_total` | Requests with a used key, by `answer`: `SAME_OUTCOME`, `STILL_IN_PROGRESS` or `DIFFERENT_DETAILS` |
 | `payments_outcome_not_saved_total` | The bank answered, but we couldn't save it |
+| `payments_stuck` | Payments `PENDING` for over a minute, with Postgres only |
+| `payments_stuck_oldest_age_seconds` | How long the oldest of those has been `PENDING` |
 | `http_client_requests_seconds` | How long the bank takes to answer |
 
 Watch `UNKNOWN` and the outcomes not saved: each one may be a charge the merchant doesn't know about.
@@ -348,6 +350,10 @@ saturation, over the last minute) shows what that did to merchants. Then let the
 ```bash
 make resume-bank
 ```
+
+**Needs a person** should show zeros. A stuck payment is one that is still `PENDING` after a minute: the
+gateway probably stopped while the bank had it. To see one, run the gateway with Postgres, freeze the
+bank, send a payment, kill the gateway before the `504`, start it again and wait a minute.
 
 For questions the dashboard doesn't answer, open **Explore** in the menu and type a query, such as
 payments per outcome in the last five minutes:

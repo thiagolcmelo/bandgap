@@ -6,6 +6,9 @@ import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.infrastructure.HmacPaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.infrastructure.PostgresIdempotencyStore;
 import com.checkout.payment.gateway.infrastructure.PostgresPaymentRepository;
+import com.checkout.payment.gateway.infrastructure.StuckPaymentsGauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import org.jooq.DSLContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,12 +16,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Keeps payments and idempotency keys in Postgres. Always both: if a restart forgot only the keys,
  * a repeat would charge the shopper again.
  */
 @Configuration
+@EnableScheduling
 @ConditionalOnProperty(name = "persistence.store", havingValue = "postgres")
 public class PostgresConfiguration {
 
@@ -32,6 +37,15 @@ public class PostgresConfiguration {
   @Bean
   public IdempotencyStore idempotencyStore(DSLContext database) {
     return new PostgresIdempotencyStore(database);
+  }
+
+  /** Only here: in memory, a crash forgets the payment too, so none stays behind. */
+  @Bean
+  public StuckPaymentsGauge stuckPaymentsGauge(
+      DSLContext database,
+      MeterRegistry registry,
+      @Value("${payments.stuck.after}") Duration stuckAfter) {
+    return new StuckPaymentsGauge(database, registry, stuckAfter);
   }
 
   /** The stored keys outlive the application, so the secret may not be a random one here. */

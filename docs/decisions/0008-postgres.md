@@ -48,7 +48,5 @@ unknown value stops the start.
 
 ## When to revisit
 
-- **An index on `Pending` payments** comes with the job that looks for them. Today every query uses a
-  primary key.
 - **Migrations as their own step,** before the new version starts, once many instances are deployed.
   Then the gateway's own user doesn't need the right to change tables.
