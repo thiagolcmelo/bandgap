@@ -9,7 +9,10 @@ import com.checkout.payment.gateway.application.service.GetPaymentService;
 import com.checkout.payment.gateway.application.service.IdempotentPaymentService;
 import com.checkout.payment.gateway.application.service.ProcessPaymentService;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
+import com.checkout.payment.gateway.infrastructure.LoggingPaymentMonitor;
 import com.checkout.payment.gateway.infrastructure.MicrometerPaymentMonitor;
+import com.checkout.payment.gateway.infrastructure.PaymentLogContextFilter;
+import com.checkout.payment.gateway.infrastructure.PaymentMonitors;
 import com.checkout.payment.gateway.infrastructure.UuidV7PaymentIdGenerator;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -27,7 +30,12 @@ public class ApplicationServiceConfiguration {
 
   @Bean
   public PaymentMonitor paymentMonitor(MeterRegistry registry) {
-    return new MicrometerPaymentMonitor(registry);
+    return new PaymentMonitors(new MicrometerPaymentMonitor(registry), new LoggingPaymentMonitor());
+  }
+
+  @Bean
+  public PaymentLogContextFilter paymentLogContextFilter() {
+    return new PaymentLogContextFilter();
   }
 
   @Bean

@@ -62,10 +62,6 @@ public class PaymentGatewayService {
         idempotencyKey == null
             ? processPaymentService.handle(card, money)
             : idempotentPaymentService.handle(new IdempotencyKey(idempotencyKey), card, money);
-    LOG.atInfo()
-        .addKeyValue("paymentId", payment.id().value())
-        .addKeyValue("state", payment.state())
-        .log("Payment {} is {}", payment.id().value(), payment.state());
     return switch (payment.state()) {
       case AUTHORIZED, DECLINED -> PaymentMapper.toResponse(payment).orElseThrow();
       case FAILED -> throw new BankUnavailableException();

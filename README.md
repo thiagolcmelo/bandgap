@@ -305,6 +305,15 @@ Every other error has a `message` too: `404`, `405`, `415`, and `500` for anythi
 The full card number and the CVV go to the bank and nowhere else. They are never stored, and errors
 are logged without their messages, because those can quote a card number.
 
+### Logs
+
+With `./gradlew bootRun`, the gateway also writes its log to `logs/gateway.log`, one JSON object per line.
+Every line about a payment has its `paymentId`, so this shows its whole story:
+
+```
+grep <payment id> logs/gateway.log
+```
+
 ### Metrics
 
 `GET /actuator/prometheus` shows what happens to payments:
