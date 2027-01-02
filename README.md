@@ -6,68 +6,54 @@ the merchant look the payment up later. It is built from Checkout.com's
 
 ## Run it
 
-**With Docker only.** No Java needed:
+You need Docker. Java isn't needed, because the gateway is built and run in a container.
+
+| | Payments in memory | Payments in Postgres |
+|---|---|---|
+| Start everything | `make memory` | `make postgres` |
+| Stop everything | `make stop` | `make stop`, which keeps the payments |
+| Start from scratch | `make memory` | `make wipe`, then `make postgres` |
+
+You can go from one to the other without stopping anything first. The first start takes a few minutes.
+
+The API is on port 8090, with Swagger UI at <http://localhost:8090/swagger-ui/index.html>.
+
+`make` alone lists every command, such as `make sql` to look inside the database, `make crash` to kill
+the gateway and start it again, and `make dashboard`.
+
+<details>
+<summary>Without <code>make</code></summary>
+
+| | |
+|---|---|
+| In memory | `docker compose --profile app up -d --wait` |
+| In Postgres | `docker compose --profile postgres up -d --wait` |
+| Stop | `docker compose --profile app --profile postgres --profile monitoring down` |
+| Stop, and delete the payments | The same, with `--volumes` |
+
+Stop one before you start the other, because both use port 8090. These take the gateway from
+[Docker Hub](https://hub.docker.com/r/thiagolcmelo/bandgap). Add `--build` to build it from this folder.
+
+</details>
+
+### Run the gateway from your editor
+
+This starts only the bank simulator and the database, and leaves port 8090 free:
 
 ```bash
-docker compose --profile app up -d --wait
+make dev
 ```
 
-The gateway comes from [Docker Hub](https://hub.docker.com/r/thiagolcmelo/bandgap), or is built here
-if it can't be downloaded. Once downloaded it is kept, so `docker compose --profile app pull` gets a
-newer one. This stops everything:
-
-```bash
-docker compose --profile app down
-```
-
-**Or the template's way**, with Docker for the bank simulator and a JDK for the gateway. Gradle
-downloads Java 17 if it is missing:
-
-```bash
-docker compose up -d bank_simulator
-```
-
-```bash
-./gradlew bootRun
-```
-
-Either way the API is on port 8090, with Swagger UI at
-<http://localhost:8090/swagger-ui/index.html>.
-
-### Keep payments in Postgres
-
-By default payments are in memory, and a restart forgets them. To keep them, start the database:
-
-```bash
-docker compose up -d --wait postgres
-```
-
-Then change one line in [`application.properties`](src/main/resources/application.properties), or set
-`PERSISTENCE_STORE=postgres`, and run the gateway as above. It creates its own tables.
+Then run `PaymentGatewayApplication` in your editor, or `./gradlew bootRun`. Gradle downloads Java 17 if
+it is missing. Payments are in memory. To keep them in Postgres, set `PERSISTENCE_STORE=postgres`, or
+change one line in [`application.properties`](src/main/resources/application.properties):
 
 ```properties
 persistence.store=postgres
 ```
 
-**With Docker only,** this starts the gateway, the simulator and the database together. Stop the other
-gateway first, because both use port 8090:
-
-```bash
-docker compose --profile postgres up -d --wait --build
-```
-
-**To look inside,** open a SQL prompt, or connect to `localhost:5433` with the user `gateway` and the
-password `local-only`:
-
-```bash
-docker compose exec postgres psql -U gateway
-```
-
-This stops everything and keeps the payments. Add `-v` to delete them:
-
-```bash
-docker compose --profile postgres down
-```
+The gateway creates its own tables when it starts. A database tool can connect to the database
+`gateway` on `localhost:5433`, with the user `gateway` and the password `local-only`.
 
 ### Outside your own computer
 
@@ -136,7 +122,7 @@ curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNum
 **Unknown.** Freeze the bank, so that it never answers. The payment then takes 10 seconds:
 
 ```bash
-docker pause bank_simulator
+make pause-bank
 ```
 
 ```bash
@@ -144,7 +130,7 @@ curl -i localhost:8090/payment -H 'Content-Type: application/json' -d '{"cardNum
 ```
 
 ```bash
-docker unpause bank_simulator
+make resume-bank
 ```
 
 `504`, with an `id` to look up later:
@@ -264,7 +250,7 @@ With the gateway running, in Docker or with Gradle, this adds Prometheus, which 
 and Grafana, which draws them:
 
 ```bash
-docker compose --profile monitoring up -d --wait
+make dashboard
 ```
 
 Open <http://localhost:3000>. There is no login, and only this machine can reach it. Payments show up
@@ -274,21 +260,17 @@ To see an unknown outcome, freeze the bank, send the **Authorized** payment from
 [Try it](#try-it) and wait 10 seconds for its `504`:
 
 ```bash
-docker pause bank_simulator
+make pause-bank
 ```
 
 "Unknown outcomes" turns red, and the **Golden signals** row (traffic, errors, latency and
 saturation, over the last minute) shows what that did to merchants. Then let the bank answer again:
 
 ```bash
-docker unpause bank_simulator
+make resume-bank
 ```
 
-This stops everything that runs in Docker, the bank simulator included:
-
-```bash
-docker compose --profile app --profile monitoring down
-```
+`make stop` stops the dashboard too.
 
 ## Test
 
