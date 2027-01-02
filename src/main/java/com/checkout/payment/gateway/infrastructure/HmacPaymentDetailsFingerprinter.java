@@ -7,6 +7,7 @@ import com.checkout.payment.gateway.domain.valueobject.Money;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
@@ -26,20 +27,32 @@ public class HmacPaymentDetailsFingerprinter implements PaymentDetailsFingerprin
 
   private final SecretKey secret;
 
-  public HmacPaymentDetailsFingerprinter(SecretKey secret) {
-    this.secret = secret;
+  private HmacPaymentDetailsFingerprinter(byte[] secret) {
+    this.secret = new SecretKeySpec(secret, ALGORITHM);
+  }
+
+  /**
+   * @param base64 at least 32 random bytes, for example from {@code openssl rand -base64 32}
+   * @throws IllegalArgumentException if it isn't that. The message doesn't quote it.
+   */
+  public static HmacPaymentDetailsFingerprinter withSecret(String base64) {
+    byte[] secret = decode(base64);
+    if (secret.length < SECRET_BYTES) {
+      throw invalidSecret();
+    }
+    return new HmacPaymentDetailsFingerprinter(secret);
   }
 
   /** Good for as long as the fingerprints are kept in memory. Stored ones need a fixed secret. */
   public static HmacPaymentDetailsFingerprinter withRandomSecret() {
     byte[] bytes = new byte[SECRET_BYTES];
     new SecureRandom().nextBytes(bytes);
-    return new HmacPaymentDetailsFingerprinter(new SecretKeySpec(bytes, ALGORITHM));
+    return new HmacPaymentDetailsFingerprinter(bytes);
   }
 
   @Override
   public PaymentDetailsFingerprint fingerprint(CardDetails card, Money money) {
-    String request =
+    String details =
         String.join(
             SEPARATOR,
             card.number().value(),
@@ -47,7 +60,20 @@ public class HmacPaymentDetailsFingerprinter implements PaymentDetailsFingerprin
             Integer.toString(card.expiry().year()),
             Long.toString(money.amount()),
             money.currency().name());
-    return new PaymentDetailsFingerprint(HexFormat.of().formatHex(hmac(request)));
+    return new PaymentDetailsFingerprint(HexFormat.of().formatHex(hmac(details)));
+  }
+
+  private static byte[] decode(String base64) {
+    try {
+      return Base64.getDecoder().decode(base64);
+    } catch (IllegalArgumentException e) {
+      throw invalidSecret();
+    }
+  }
+
+  private static IllegalArgumentException invalidSecret() {
+    return new IllegalArgumentException(
+        "The fingerprint secret must be at least %d bytes in Base64".formatted(SECRET_BYTES));
   }
 
   private byte[] hmac(String text) {
