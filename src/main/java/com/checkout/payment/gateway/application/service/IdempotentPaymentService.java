@@ -69,6 +69,6 @@ public class IdempotentPaymentService {
     return payments
         .findById(id)
         .filter(payment -> payment.state() != PaymentState.PENDING)
-        .orElseThrow(PaymentInProgressException::new);
+        .orElseThrow(() -> new PaymentInProgressException(id));
   }
 }

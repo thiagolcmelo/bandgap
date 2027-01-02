@@ -33,6 +33,8 @@ flowchart TD
 - A repeat of a failed payment gets the same `502`. To try again, the merchant uses a new key.
 - If the bank answered but we couldn't save it, repeats get `409` until something resolves that
   payment. Nothing does yet.
+- The `409` carries the payment's `id`, so a merchant that lost our first answer can look it up. The
+  `422` doesn't: the key belongs to another payment, and its `id` is no help with this one.
 - A changed CVV isn't noticed, because nothing derived from a CVV may be stored.
 - Keys never expire, a restart forgets them, and all callers share them until there is
   authentication.
