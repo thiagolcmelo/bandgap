@@ -226,6 +226,8 @@ OR (state = 'PENDING' AND created_at < now() - interval '1 minute') ORDER BY cre
 
 ## How it works
 
+The same in pictures, one page per question: [the design in diagrams](docs/design/README.md).
+
 The rules live in the middle and know nothing about HTTP, Spring or storage. Everything around them
 can be replaced.
 
