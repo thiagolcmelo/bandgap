@@ -359,6 +359,8 @@ bank, send a payment, kill the gateway before the `504`, start it again and wait
 **Pressure** shows where a bottleneck is. Every request holds a thread, so the first panel shows what the
 busy threads wait for: the bank, a database connection, or anything else.
 
+**Paths** shows which requests come in and what they get, per path, and what merchants get wrong.
+
 For questions the dashboard doesn't answer, open **Explore** in the menu and type a query, such as
 payments per outcome in the last five minutes:
 
