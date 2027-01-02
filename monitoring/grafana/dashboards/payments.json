@@ -1781,6 +1781,255 @@
           "sort": "none"
         }
       }
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Paths",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 24,
+      "title": "Requests per path",
+      "description": "In the last minute, by what was asked and what we answered.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(sum by (method, uri, status) (http_server_requests_seconds_count{uri=~\"/payment.*\"}) - (sum by (method, uri, status) (http_server_requests_seconds_count{uri=~\"/payment.*\"} offset 1m) or sum by (method, uri, status) (http_server_requests_seconds_count{uri=~\"/payment.*\"}) * 0), 0)",
+          "legendFormat": "{{method}} {{uri}} {{status}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "title": "Slowest 1% per path",
+      "description": "p99 over the last minute. Only paying waits for the bank, so a slow lookup points at the database.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 43,
+        "w": 6,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, clamp_min(sum by (le, method, uri) (http_server_requests_seconds_bucket{uri=~\"/payment.*\"}) - (sum by (le, method, uri) (http_server_requests_seconds_bucket{uri=~\"/payment.*\"} offset 1m) or sum by (le, method, uri) (http_server_requests_seconds_bucket{uri=~\"/payment.*\"}) * 0), 0))",
+          "legendFormat": "{{method}} {{uri}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "title": "Repeats",
+      "description": "Requests with a key that was used before, by the answer they got. Many DIFFERENT_DETAILS: a merchant reuses keys by mistake.",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 43,
+        "w": 5,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(sum by (answer) (payments_repeated_total))",
+          "legendFormat": "{{answer}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "displayName": "${__field.labels.answer}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "color",
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        },
+        "sizing": "manual",
+        "minVizHeight": 28,
+        "maxVizHeight": 30
+      }
+    },
+    {
+      "id": 27,
+      "title": "Rejections",
+      "description": "What was wrong in the requests we refused with a 400, by field. One field far ahead: a merchant has a bug, or our documentation is unclear.",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 43,
+        "w": 5,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(sum by (field) (payments_rejected_total))",
+          "legendFormat": "{{field}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "noValue": "No rejections yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "displayName": "${__field.labels.field}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "color",
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        },
+        "sizing": "manual",
+        "minVizHeight": 28,
+        "maxVizHeight": 30
+      }
     }
   ],
   "tags": [],

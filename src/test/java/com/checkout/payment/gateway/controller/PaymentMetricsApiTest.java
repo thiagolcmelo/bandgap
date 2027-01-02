@@ -12,6 +12,7 @@ import com.checkout.payment.gateway.application.port.AcquiringBank;
 import com.checkout.payment.gateway.application.port.BankOutcome;
 import com.checkout.payment.gateway.domain.aggregate.PaymentState;
 import com.checkout.payment.gateway.fixtures.PaymentRequestJson;
+import java.util.OptionalDouble;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,13 +31,21 @@ public class PaymentMetricsApiTest {
   @MockitoBean private AcquiringBank bank;
 
   private double finishedPayments(String state) throws Exception {
-    String name = "payments_finished_total{state=\"" + state + "\"} ";
+    return valueOf("payments_finished_total{state=\"" + state + "\"} ")
+        .orElseThrow(() -> new AssertionError("No payments counted as " + state));
+  }
+
+  /** A field nobody got wrong yet has no line. */
+  private double rejections(String field) throws Exception {
+    return valueOf("payments_rejected_total{field=\"" + field + "\"} ").orElse(0);
+  }
+
+  private OptionalDouble valueOf(String name) throws Exception {
     return metrics()
         .lines()
         .filter(line -> line.startsWith(name))
         .mapToDouble(line -> Double.parseDouble(line.substring(name.length())))
-        .findFirst()
-        .orElseThrow(() -> new AssertionError("No line starts with " + name));
+        .findFirst();
   }
 
   private String metrics() throws Exception {
@@ -72,5 +81,20 @@ public class PaymentMetricsApiTest {
 
     assertThat(body).doesNotContain(AUTHORIZED_NUMBER);
     assertThat(metrics()).doesNotContain(AUTHORIZED_NUMBER);
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "'{\"amount\": -1}', amount",
+    "'{\"amount\": -1}', currency",
+    "'not json', request",
+  })
+  void rejectionIsCountedByWhatWasWrong(String body, String field) throws Exception {
+    double before = rejections(field);
+
+    mvc.perform(post("/payment").contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isBadRequest());
+
+    assertThat(rejections(field)).isEqualTo(before + 1);
   }
 }
