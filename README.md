@@ -330,6 +330,7 @@ grep <payment id> logs/gateway.log
 | `payments_repeated_total` | Requests with a used key, by `answer`: `SAME_OUTCOME`, `STILL_IN_PROGRESS` or `DIFFERENT_DETAILS` |
 | `payments_outcome_not_saved_total` | The bank answered, but we couldn't save it |
 | `payments_rejected_total` | What was wrong with refused requests, by `field` (`request` if we could not read it) |
+| `payments_given_up_total` | Stuck payments that were moved to `UNKNOWN` |
 | `payments_stuck` | Payments `PENDING` for over a minute, with Postgres only |
 | `payments_stuck_oldest_age_seconds` | How long the oldest of those has been `PENDING` |
 | `http_client_requests_seconds` | How long the bank takes to answer |
@@ -358,7 +359,10 @@ make resume-bank
 
 **Needs a person** should show zeros. A stuck payment is one that is still `PENDING` after a minute: the
 gateway probably stopped while the bank had it. To see one, run the gateway with Postgres, freeze the
-bank, send a payment, kill the gateway before the `504`, start it again and wait a minute.
+bank, send a payment, kill the gateway before the `504` and start it again. Within a minute and a half, a
+job moves the payment to `UNKNOWN`: "Given up on" shows 1, and a repeat with the same key gets a `504` with
+the `id` instead of a `409`. "Stuck payments" is red only until then, a few seconds or not at all. If it
+stays red, the job is failing.
 
 **Pressure** shows where a bottleneck is. Every request holds a thread, so the first panel shows what the
 busy threads wait for: the bank, a database connection, or anything else.
@@ -436,10 +440,7 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 
 ## Next steps
 
-Planned, in this order:
-
-1. Authentication, with keys that belong to a merchant
-2. A job that finds payments stuck in `Pending` and marks them for follow-up
+- Authentication, with keys that belong to a merchant
 
 ## Decisions
 

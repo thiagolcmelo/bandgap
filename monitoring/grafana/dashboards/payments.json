@@ -1076,7 +1076,7 @@
     {
       "id": 14,
       "title": "Stuck payments",
-      "description": "Pending for over a minute, though the bank has 10 seconds to answer. The gateway probably stopped in the middle. Ask the bank what happened to each one. Only with Postgres: in memory, a restart forgets them.",
+      "description": "Pending for over a minute, though the bank has 10 seconds to answer. The gateway probably stopped in the middle. The job moves them to Unknown within 30 seconds, so a number that stays means that the job fails: see the log. Only with Postgres: in memory, a restart forgets them.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -1085,7 +1085,7 @@
       "gridPos": {
         "x": 0,
         "y": 27,
-        "w": 6,
+        "w": 5,
         "h": 6
       },
       "targets": [
@@ -1143,17 +1143,17 @@
     },
     {
       "id": 15,
-      "title": "Oldest stuck payment",
-      "description": "How long the oldest one has been Pending. If it keeps growing, nobody has looked at it.",
+      "title": "Oldest stuck",
+      "description": "How long the oldest one has been Pending. Above 2 minutes, the job is not working.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 6,
+        "x": 5,
         "y": 27,
-        "w": 6,
+        "w": 5,
         "h": 6
       },
       "targets": [
@@ -1211,18 +1211,86 @@
       }
     },
     {
-      "id": 16,
-      "title": "Outcomes not saved",
-      "description": "The bank answered, but we could not save it. The log has the payment id and the answer.",
+      "id": 31,
+      "title": "Given up on",
+      "description": "Stuck payments that the job moved to Unknown since the gateway started. Each one may be a charge the merchant does not know about. Ask the bank. The log has their ids.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
+        "x": 10,
         "y": 27,
-        "w": 6,
+        "w": 5,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(payments_given_up_total)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#5a5f66",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 16,
+      "title": "Not saved",
+      "description": "Outcomes we could not save, though the bank answered. The log has the payment id and the answer.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 27,
+        "w": 5,
         "h": 6
       },
       "targets": [
@@ -1280,7 +1348,7 @@
     },
     {
       "id": 17,
-      "title": "At the bank now",
+      "title": "At the bank",
       "description": "Payments waiting for the bank right now. If it grows while traffic stays the same, the bank is slowing down.",
       "type": "stat",
       "datasource": {
@@ -1288,9 +1356,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 18,
+        "x": 20,
         "y": 27,
-        "w": 6,
+        "w": 4,
         "h": 6
       },
       "targets": [
