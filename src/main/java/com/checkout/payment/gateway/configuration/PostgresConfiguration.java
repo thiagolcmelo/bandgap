@@ -9,6 +9,7 @@ import com.checkout.payment.gateway.infrastructure.HmacPaymentDetailsFingerprint
 import com.checkout.payment.gateway.infrastructure.PostgresIdempotencyStore;
 import com.checkout.payment.gateway.infrastructure.PostgresPaymentRepository;
 import com.checkout.payment.gateway.infrastructure.PostgresStuckPayments;
+import com.checkout.payment.gateway.infrastructure.StorageTimers;
 import com.checkout.payment.gateway.infrastructure.StuckPaymentsGauge;
 import com.checkout.payment.gateway.infrastructure.StuckPaymentsJob;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -34,13 +35,13 @@ public class PostgresConfiguration {
   private static final Logger LOG = LoggerFactory.getLogger(PostgresConfiguration.class);
 
   @Bean
-  public PaymentRepository paymentRepository(DSLContext database) {
-    return new PostgresPaymentRepository(database);
+  public PaymentRepository paymentRepository(DSLContext database, MeterRegistry registry) {
+    return new StorageTimers(registry).around(new PostgresPaymentRepository(database));
   }
 
   @Bean
-  public IdempotencyStore idempotencyStore(DSLContext database) {
-    return new PostgresIdempotencyStore(database);
+  public IdempotencyStore idempotencyStore(DSLContext database, MeterRegistry registry) {
+    return new StorageTimers(registry).around(new PostgresIdempotencyStore(database));
   }
 
   /** Only here: in memory, a crash forgets the payment too, so none stays behind. */
