@@ -7,6 +7,8 @@ import com.checkout.payment.gateway.infrastructure.HmacPaymentDetailsFingerprint
 import com.checkout.payment.gateway.infrastructure.PostgresIdempotencyStore;
 import com.checkout.payment.gateway.infrastructure.PostgresPaymentRepository;
 import org.jooq.DSLContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +22,8 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(name = "persistence.store", havingValue = "postgres")
 public class PostgresConfiguration {
 
+  private static final Logger LOG = LoggerFactory.getLogger(PostgresConfiguration.class);
+
   @Bean
   public PaymentRepository paymentRepository(DSLContext database) {
     return new PostgresPaymentRepository(database);
@@ -30,10 +34,16 @@ public class PostgresConfiguration {
     return new PostgresIdempotencyStore(database);
   }
 
-  /** The stored keys outlive the application, so the secret is required here. */
+  /** The stored keys outlive the application, so the secret may not be a random one here. */
   @Bean
   public PaymentDetailsFingerprinter paymentDetailsFingerprinter(
-      @Value("${idempotency.fingerprint-secret}") String secret) {
+      @Value("${idempotency.fingerprint-secret}") String secret,
+      @Value("${idempotency.local-fingerprint-secret}") String localSecret) {
+    if (secret.equals(localSecret)) {
+      LOG.warn(
+          "The fingerprint secret is the public one, for local use only. Anywhere else, set"
+              + " IDEMPOTENCY_FINGERPRINT_SECRET to the output of: openssl rand -base64 32");
+    }
     return HmacPaymentDetailsFingerprinter.withSecret(secret);
   }
 }
