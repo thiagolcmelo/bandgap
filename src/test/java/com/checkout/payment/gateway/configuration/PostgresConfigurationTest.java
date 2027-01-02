@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.checkout.payment.gateway.PaymentGatewayApplication;
 import com.checkout.payment.gateway.fixtures.PaymentRequestJson;
@@ -28,6 +29,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Starts and stops the whole application with its payments in Postgres, as a restart would. */
@@ -67,6 +69,46 @@ class PostgresConfigurationTest {
     assertThat(repeat.body()).isEqualTo(first.body());
     assertThat(lookup.body()).isEqualTo(first.body());
     BANK.verify(1, postRequestedFor(urlEqualTo(BANK_PATH)));
+  }
+
+  @Test
+  void repeatOfAStuckPaymentStopsSayingInProgress() throws Exception {
+    BANK.stubFor(post(BANK_PATH).willReturn(okJson("{\"authorized\":true}")));
+    String key = UUID.randomUUID().toString();
+    String id;
+    HttpResponse<String> beforeTheJob;
+    try (ConfigurableApplicationContext application =
+        start(SECRET, "--payments.stuck.settle-every=1h")) {
+      id = JsonPath.read(pay(application, key).body(), "$.id");
+      leaveStuck(id);
+      beforeTheJob = pay(application, key);
+    }
+
+    try (ConfigurableApplicationContext application = start(SECRET)) {
+      await()
+          .untilAsserted(
+              () -> {
+                HttpResponse<String> afterTheJob = pay(application, key);
+                assertThat(afterTheJob.statusCode()).isEqualTo(HttpStatus.GATEWAY_TIMEOUT.value());
+                assertThat(JsonPath.<String>read(afterTheJob.body(), "$.id")).isEqualTo(id);
+              });
+    }
+
+    assertThat(beforeTheJob.statusCode()).isEqualTo(HttpStatus.CONFLICT.value());
+    BANK.verify(1, postRequestedFor(urlEqualTo(BANK_PATH)));
+  }
+
+  /** As if the gateway had crashed two minutes ago, while the bank had the payment. */
+  private static void leaveStuck(String id) {
+    JdbcClient database = JdbcClient.create(TestPostgres.dataSource());
+    UUID payment = UUID.fromString(id);
+    database.sql("DELETE FROM payment_transitions WHERE payment_id = ?").param(payment).update();
+    database
+        .sql(
+            "UPDATE payments SET state = 'PENDING', created_at = now() - interval '2 minutes'"
+                + " WHERE id = ?")
+        .param(payment)
+        .update();
   }
 
   @Test

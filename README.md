@@ -262,7 +262,7 @@ The question is always whether the shopper could have been charged:
 | The request is invalid, or the card expired | Nothing is stored | `400` |                             |
 | Not charged: never reached the bank, `503` or `4xx` | `Failed` | `502` | `404`                       |
 | Maybe charged: no answer, connection lost, other `5xx`, unreadable reply | `Unknown` | `504` with the `id` | `200` with the same warning |
-| The bank answered, but we couldn't save it | Stays `Pending` | `504` with the `id` | `200` with the same warning |
+| The bank answered, but we couldn't save it | Stays `Pending`. With Postgres, `Unknown` after a minute or so | `504` with the `id` | `200` with the same warning |
 
 If the bank was never reached, the gateway tries once more, because nothing was sent. It never
 repeats a payment that the bank might have seen. [More on unknown outcomes](docs/decisions/0004-unknown-outcomes-and-retries.md).
@@ -419,8 +419,11 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 
 ## Known limits
 
-- Nothing resolves an `Unknown` payment yet, or one left `Pending` by a crash or a failed save. Until
-  then a `Pending` payment's key gets a `409`, and the bank isn't asked again.
+- Nothing resolves an `Unknown` payment: somebody has to ask the bank. With Postgres, a payment left
+  `Pending` by a crash or a failed save becomes `Unknown` after a minute or so. The bank is never asked
+  again. In memory, one left by a failed save stays `Pending`, and its key keeps getting a `409`.
+- If the bank's answer arrives after that minute, for example because the gateway hung, the payment stays
+  `Unknown`. The answer is only in the log.
 - Idempotency keys never expire.
 - When the database is down, a payment gets a `500`. A `503` would say more clearly to try again.
 - By default, payments and idempotency keys are held in memory: a restart or a crash forgets them, even

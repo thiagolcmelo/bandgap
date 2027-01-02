@@ -37,6 +37,8 @@ Any other move is refused. Each one is kept with its reason and the part of the 
 - A failure we don't recognise counts as `Unknown`. At worst the merchant is warned for nothing.
 - An address that never answers takes about 4 seconds: two connection timeouts of 2 seconds.
 - That `503` means "not processed" is an assumption. The simulator uses it for a bank that is down.
+- A payment that is still `Pending` after a minute has no request working on it, so a job moves it to
+  `Unknown`. This needs Postgres: in memory, a crash forgets the payment.
 - Nothing moves a payment out of `Unknown` yet. The states allow it, but it needs a person or the
   bank's own records.
 

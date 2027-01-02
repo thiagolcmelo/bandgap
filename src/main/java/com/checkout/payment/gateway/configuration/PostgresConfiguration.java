@@ -2,11 +2,15 @@ package com.checkout.payment.gateway.configuration;
 
 import com.checkout.payment.gateway.application.port.IdempotencyStore;
 import com.checkout.payment.gateway.application.port.PaymentDetailsFingerprinter;
+import com.checkout.payment.gateway.application.port.PaymentMonitor;
+import com.checkout.payment.gateway.application.service.SettleStuckPaymentsService;
 import com.checkout.payment.gateway.domain.repository.PaymentRepository;
 import com.checkout.payment.gateway.infrastructure.HmacPaymentDetailsFingerprinter;
 import com.checkout.payment.gateway.infrastructure.PostgresIdempotencyStore;
 import com.checkout.payment.gateway.infrastructure.PostgresPaymentRepository;
+import com.checkout.payment.gateway.infrastructure.PostgresStuckPayments;
 import com.checkout.payment.gateway.infrastructure.StuckPaymentsGauge;
+import com.checkout.payment.gateway.infrastructure.StuckPaymentsJob;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import org.jooq.DSLContext;
@@ -46,6 +50,17 @@ public class PostgresConfiguration {
       MeterRegistry registry,
       @Value("${payments.stuck.after}") Duration stuckAfter) {
     return new StuckPaymentsGauge(database, registry, stuckAfter);
+  }
+
+  @Bean
+  public StuckPaymentsJob stuckPaymentsJob(
+      DSLContext database,
+      PaymentRepository payments,
+      PaymentMonitor monitor,
+      @Value("${payments.stuck.after}") Duration stuckAfter) {
+    return new StuckPaymentsJob(
+        new SettleStuckPaymentsService(
+            new PostgresStuckPayments(database, stuckAfter), payments, monitor));
   }
 
   /** The stored keys outlive the application, so the secret may not be a random one here. */
