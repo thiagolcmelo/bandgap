@@ -22,6 +22,7 @@ public final class Payment {
   private final CardSummary card;
   private final Money money;
   private final List<StateTransition> transitions;
+  private final int transitionsWhenRead;
   private final long version;
   private PaymentState state;
 
@@ -37,6 +38,7 @@ public final class Payment {
     this.card = Objects.requireNonNull(card, "card");
     this.money = Objects.requireNonNull(money, "money");
     this.transitions = new ArrayList<>(transitions);
+    this.transitionsWhenRead = transitions.size();
     this.version = version;
   }
 
@@ -88,6 +90,11 @@ public final class Payment {
   /** Every change of state so far, oldest first. */
   public List<StateTransition> transitions() {
     return List.copyOf(transitions);
+  }
+
+  /** The changes of state since it was created or read, oldest first. These are not stored yet. */
+  public List<StateTransition> newTransitions() {
+    return List.copyOf(transitions.subList(transitionsWhenRead, transitions.size()));
   }
 
   @Override

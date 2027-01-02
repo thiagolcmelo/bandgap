@@ -21,7 +21,6 @@ import com.checkout.payment.gateway.infrastructure.jooq.tables.records.PaymentTr
 import com.checkout.payment.gateway.infrastructure.jooq.tables.records.PaymentsRecord;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.jooq.DSLContext;
 
 /** Keeps payments and their history in Postgres. */
@@ -99,24 +98,20 @@ public class PostgresPaymentRepository implements PaymentRepository {
         == 1;
   }
 
-  /**
-   * The stored rows are the start of the history, so only the rest is new. Nobody can add to it
-   * meanwhile, because the payment's row stays locked until the transaction ends.
-   */
+  /** A position that is already taken means that our copy of the history is wrong, so it fails. */
   private static void saveNewTransitions(DSLContext tx, Payment payment) {
-    UUID id = payment.id().value();
-    List<StateTransition> transitions = payment.transitions();
-    int stored = tx.fetchCount(PAYMENT_TRANSITIONS, PAYMENT_TRANSITIONS.PAYMENT_ID.eq(id));
-    for (int position = stored; position < transitions.size(); position++) {
-      StateTransition transition = transitions.get(position);
+    List<StateTransition> newTransitions = payment.newTransitions();
+    int position = payment.transitions().size() - newTransitions.size();
+    for (StateTransition transition : newTransitions) {
       tx.insertInto(PAYMENT_TRANSITIONS)
-          .set(PAYMENT_TRANSITIONS.PAYMENT_ID, id)
+          .set(PAYMENT_TRANSITIONS.PAYMENT_ID, payment.id().value())
           .set(PAYMENT_TRANSITIONS.POSITION, position)
           .set(PAYMENT_TRANSITIONS.FROM_STATE, transition.from().name())
           .set(PAYMENT_TRANSITIONS.TO_STATE, transition.to().name())
           .set(PAYMENT_TRANSITIONS.REASON, transition.reason().name())
           .set(PAYMENT_TRANSITIONS.ACTOR, transition.actor().name())
           .execute();
+      position++;
     }
   }
 

@@ -10,6 +10,7 @@ import com.checkout.payment.gateway.domain.exception.IllegalStateTransitionExcep
 import com.checkout.payment.gateway.domain.valueobject.PaymentId;
 import com.checkout.payment.gateway.fixtures.TestPayments;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -86,6 +87,35 @@ class PaymentTest {
                 PaymentState.UNKNOWN,
                 TransitionReason.BANK_OUTCOME_UNKNOWN,
                 ACTOR),
+            new StateTransition(
+                PaymentState.UNKNOWN,
+                PaymentState.AUTHORIZED,
+                TransitionReason.BANK_AUTHORIZED,
+                ACTOR));
+  }
+
+  @Test
+  void onlyTransitionsMadeSinceItWasReadAreNew() {
+    StateTransition stored =
+        new StateTransition(
+            PaymentState.PENDING,
+            PaymentState.UNKNOWN,
+            TransitionReason.BANK_OUTCOME_UNKNOWN,
+            ACTOR);
+    Payment payment =
+        Payment.restore(
+            new PaymentId(UUID.randomUUID()),
+            PaymentState.UNKNOWN,
+            CARD.summary(),
+            MONEY,
+            List.of(stored),
+            1);
+    assertThat(payment.newTransitions()).isEmpty();
+
+    payment.transitionTo(PaymentState.AUTHORIZED, TransitionReason.BANK_AUTHORIZED, ACTOR);
+
+    assertThat(payment.newTransitions())
+        .containsExactly(
             new StateTransition(
                 PaymentState.UNKNOWN,
                 PaymentState.AUTHORIZED,
