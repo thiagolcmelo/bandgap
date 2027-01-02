@@ -8,16 +8,16 @@ import com.checkout.payment.gateway.infrastructure.PostgresIdempotencyStore;
 import com.checkout.payment.gateway.infrastructure.PostgresPaymentRepository;
 import org.jooq.DSLContext;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 
 /**
  * Keeps payments and idempotency keys in Postgres. Always both: if a restart forgot only the keys,
  * a repeat would charge the shopper again.
  */
 @Configuration
-@Profile("postgres")
+@ConditionalOnProperty(name = "persistence.store", havingValue = "postgres")
 public class PostgresConfiguration {
 
   @Bean

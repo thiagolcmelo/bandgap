@@ -26,7 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-/** Starts and stops the whole application with the profile "postgres", as a restart would. */
+/** Starts and stops the whole application with its payments in Postgres, as a restart would. */
 @Testcontainers(disabledWithoutDocker = true)
 class PostgresConfigurationTest {
 
@@ -71,9 +71,9 @@ class PostgresConfigurationTest {
 
   private static ConfigurableApplicationContext start(String fingerprintSecret) {
     return new SpringApplicationBuilder(PaymentGatewayApplication.class)
-        .profiles("postgres")
         .run(
             "--server.port=0",
+            "--persistence.store=postgres",
             "--bank.url=" + BANK.baseUrl(),
             "--spring.datasource.url=" + TestPostgres.dataSource().getUrl(),
             "--spring.datasource.username=" + TestPostgres.dataSource().getUsername(),
