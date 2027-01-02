@@ -17,7 +17,9 @@ class IdempotencyConfigurationTest {
       "idempotency.fingerprint-secret=dGhpcyBpcyBub3QgYSBzZWNyZXQsIG9ubHkgYSB0ZXN0";
 
   private final ApplicationContextRunner application =
-      new ApplicationContextRunner().withUserConfiguration(IdempotencyConfiguration.class);
+      new ApplicationContextRunner()
+          .withPropertyValues("persistence.store=in-memory")
+          .withUserConfiguration(IdempotencyConfiguration.class);
 
   @Test
   void configuredSecretSurvivesARestart() {
