@@ -235,7 +235,7 @@ flowchart LR
   C --> A[application.service<br/>claims the key, saves, asks the bank]
   A --> D[domain<br/>Payment and its rules]
   A -.->|port| B[infrastructure<br/>bank client] --> Bank[(Bank)]
-  A -.->|port| S[infrastructure<br/>in-memory storage]
+  A -.->|port| S[infrastructure<br/>storage, in memory or Postgres]
 ```
 
 | Package | Holds |
@@ -383,8 +383,10 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 
 ## Known limits
 
-- Nothing resolves an `Unknown` payment yet, or one left `Pending` because its outcome couldn't be
-  saved.
+- Nothing resolves an `Unknown` payment yet, or one left `Pending` by a crash or a failed save. Until
+  then a `Pending` payment's key gets a `409`, and the bank isn't asked again.
+- Idempotency keys never expire.
+- When the database is down, a payment gets a `500`. A `503` would say more clearly to try again.
 - By default, payments and idempotency keys are held in memory: a restart or a crash forgets them, even
   a payment that is at the bank. Two instances don't share them. Postgres solves both.
 - There is no authentication, so all callers share the same keys.
@@ -397,9 +399,9 @@ BANK_URL='http://[::1]:8080' ./gradlew bootRun
 
 Planned, in this order:
 
-1. Postgres, with the history of each payment
-2. Authentication
-3. A job that finds payments stuck in `Pending` and marks them for follow-up
+1. Authentication, with keys that belong to a merchant
+2. A job that finds payments stuck in `Pending` and marks them for follow-up
+3. Logs in Grafana, next to the metrics
 
 ## Decisions
 
@@ -412,3 +414,4 @@ Why it is built this way, a page or less each:
 5. [Idempotency](docs/decisions/0005-idempotency.md)
 6. [Store in memory first, behind ports](docs/decisions/0006-in-memory-first.md)
 7. [What a 3 to 5 hour version would leave out](docs/decisions/0007-a-smaller-version.md)
+8. [Keep payments in Postgres when asked to](docs/decisions/0008-postgres.md)

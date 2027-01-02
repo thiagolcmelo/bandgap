@@ -18,8 +18,8 @@ flowchart TD
   V -->|no| B[400, key not used]
   V -->|yes| C{Claim the key}
   C -->|free| S[Save as Pending] --> Bank[Ask the bank] --> O[Save the outcome]
-  C -->|same request| P[Read that payment] --> A[Same answer, or 409 if Pending]
-  C -->|different request| U[422]
+  C -->|same details| P[Read that payment] --> A[Same answer, or 409 if Pending]
+  C -->|different details| U[422]
 ```
 
 - **Claiming is one atomic step,** so of many requests at once exactly one asks the bank.
@@ -32,12 +32,12 @@ flowchart TD
 
 - A repeat of a failed payment gets the same `502`. To try again, the merchant uses a new key.
 - If the bank answered but we couldn't save it, repeats get `409` until something resolves that
-  payment. Nothing does yet.
+  payment. Nothing does yet. A crash while the bank is asked leaves the same, in Postgres.
 - The `409` carries the payment's `id`, so a merchant that lost our first answer can look it up. The
   `422` doesn't: the key belongs to another payment, and its `id` is no help with this one.
 - A changed CVV isn't noticed, because nothing derived from a CVV may be stored.
-- Keys never expire, a restart forgets them, and all callers share them until there is
-  authentication.
+- Keys never expire, and all callers share them until there is authentication. In memory, a restart
+  forgets them.
 
 ## Alternatives
 
@@ -47,4 +47,5 @@ flowchart TD
 
 ## When to revisit
 
-With authentication, keys should belong to a merchant. With a database, they should expire.
+With authentication, keys should belong to a merchant. In Postgres, they should expire after a
+while.
